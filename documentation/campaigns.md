@@ -187,10 +187,28 @@ RLS: `SELECT` and `DELETE` granted to `authenticated`. Inserts happen server-sid
 `loadCampaigns()` in `app/admin/campaigns/page.tsx` runs on page mount (in parallel with the customers + orders fetches) and again after every successful send:
 
 ```ts
-supabase.from("campaigns").select("*").order("created_at", { ascending: false })
+supabase
+  .from("campaigns")
+  .select("*")
+  .order("sent_at", { ascending: false, nullsFirst: false })
 ```
 
 Snake-case DB columns are mapped to the camelCase shape the table/cards expect (`open_rate` → `openRate`, `sent_at` → `sentAt`, etc.).
+
+> **Why `sent_at` and not `created_at`?** Backfilled rows (from the SQL in the next section) all share the same `created_at`. Sorting by `sent_at` keeps the list in true chronological order for both historical and live sends.
+
+### Pagination
+
+The history list paginates at **10 rows per page**. `paginated = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)` drives both the desktop table and the mobile card list. The page footer renders only when `filtered.length > 10` and shows:
+
+- A range indicator on the left (`1–10 of 47`).
+- Prev / numbered buttons / Next on the right. Current page highlighted in `#B80013`. A compact window (first, current ±1, last, with `…` gaps) prevents overflow when there are many pages.
+
+Page auto-resets to `1` when `search` or `statusFilter` changes, and clamps to `totalPages` if the list shrinks below the current page (e.g. after a delete).
+
+### Row action menu (⋯) layering
+
+Each row's `⋯` menu is an absolutely-positioned dropdown. The desktop table wrapper deliberately does **not** set `overflow-hidden` — if it did, the dropdown on the last row would be clipped by the wrapper even with a high z-index. The dropdown itself uses `z-50` so it layers above adjacent rows and sibling stacking contexts.
 
 ### Report modal
 

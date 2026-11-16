@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -8,6 +8,7 @@ import { client } from '@/sanity/lib/client';
 import { urlFor } from '@/sanity/lib/image';
 import { useCart } from '@/context/CartContext';
 import { SlidersHorizontal, X, ChevronDown, ChevronUp, Search } from 'lucide-react';
+import confetti from 'canvas-confetti';
 
 /* ─────────────────────────── constants ─────────────────────────────────── */
 
@@ -622,6 +623,33 @@ export default function ProductsPage() {
   const [priceInited, setPriceInited]               = useState(false);
   const [sort, setSort]                             = useState('default');
   const [searchQ, setSearchQ]                       = useState('');
+  const didConfetti                                 = useRef(false);
+
+  /* confetti burst when ordering season is closed */
+  useEffect(() => {
+    if (phase !== 'closed' || didConfetti.current) return;
+    didConfetti.current = true;
+    const end = Date.now() + 4500;
+    (function frame() {
+      confetti({
+        particleCount: 12,
+        angle: 60,
+        spread: 40,
+        startVelocity: 75,
+        origin: { x: 0, y: 0.65 },
+        colors: ['#B80013', '#ffffff', '#333333'],
+      });
+      confetti({
+        particleCount: 12,
+        angle: 120,
+        spread: 40,
+        startVelocity: 75,
+        origin: { x: 1, y: 0.65 },
+        colors: ['#B80013', '#ffffff', '#333333'],
+      });
+      if (Date.now() < end) requestAnimationFrame(frame);
+    })();
+  }, [phase]);
 
   /* pre-select category or search query from URL params */
   useEffect(() => {
@@ -777,8 +805,15 @@ export default function ProductsPage() {
 
   return (
     <>
+    {/*
+      Region modal + blur are gated on `phase !== 'closed'`.
+      During the closed season we skip region selection entirely so visitors land
+      straight on the gratitude hero. When orders reopen (phase becomes 'pre' or
+      'open'), the modal returns automatically — no code change required beyond
+      shifting the dates in ORDER_DATE / CLOSE_DATE. See docs/closed-season-hero.md.
+    */}
     <AnimatePresence>
-      {region === null && <RegionModal onSelect={setRegion} />}
+      {region === null && phase !== 'closed' && <RegionModal onSelect={setRegion} />}
     </AnimatePresence>
     <AnimatePresence>
       {(region === 'joburg' || region === 'capetown') && (
@@ -787,24 +822,28 @@ export default function ProductsPage() {
     </AnimatePresence>
     <div
       className="transition-all duration-500"
-      style={region === null ? { filter: 'blur(8px)', pointerEvents: 'none', userSelect: 'none', opacity: 0.45 } : {}}
+      style={region === null && phase !== 'closed' ? { filter: 'blur(8px)', pointerEvents: 'none', userSelect: 'none', opacity: 0.45 } : {}}
     >
     <main className="bg-[#0d0d0d] text-white overflow-x-hidden">
 
       {/* ── HERO ── */}
-      <section className="relative h-[60vh] flex items-end overflow-hidden">
+      <section className={`relative flex items-end overflow-hidden ${phase === 'closed' ? 'h-dvh min-h-dvh lg:h-[85vh] lg:min-h-0' : 'h-[60vh]'}`}>
         <Image src="/images/brand/products-hero.JPG" fill alt="Amal Foods product range – samoosas, spring rolls, parathas and more" className="object-cover" priority sizes="100vw" />
         <div className="absolute inset-0 bg-gradient-to-t from-[#0d0d0d] via-black/45 to-transparent" />
         <div className="relative z-10 w-full pb-14 px-6 md:px-16 lg:px-24">
           <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-end md:justify-between gap-6 md:gap-10">
 
             {/* Heading */}
-            <div>
+            <div className={phase === 'closed' ? 'max-w-2xl' : ''}>
               <motion.p
                 initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}
                 className="text-[#B80013] text-xs uppercase tracking-[0.4em] mb-4 font-bold"
               >
-                {phase === 'open' ? 'Orders Close · 15 November 2026' : phase === 'closed' ? 'Ordering Season Closed' : 'Orders Opening · 1 October 2026'}
+                {phase === 'open'
+                  ? 'Orders Close · 15 November 2026'
+                  : phase === 'closed'
+                    ? 'Thank You · From Our Kitchens To Yours'
+                    : 'Orders Opening · 1 October 2026'}
               </motion.p>
               <motion.h1
                 initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.1 }}
@@ -813,43 +852,64 @@ export default function ProductsPage() {
               >
                 {phase === 'open'
                   ? <>The Full<br /><span className="text-[#B80013]">Collection.</span></>
-                  : <>Browse<br /><span className="text-[#B80013]">the Range.</span></>
+                  : phase === 'closed'
+                    ? <>Ramadan<span className="block whitespace-nowrap text-[#B80013]">Orders Closed.</span></>
+                    : <>Browse<br /><span className="text-[#B80013]">the Range.</span></>
                 }
               </motion.h1>
+              {phase === 'closed' && (
+                <motion.p
+                  initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.2 }}
+                  className="mt-6 border-l border-[#B80013]/35 pl-4 text-white/65 text-[0.95rem] md:text-[1rem] leading-relaxed max-w-xl"
+                >
+                  Thank you for choosing Amal Foods for your Ramadan preparations. Our kitchens are now in full swing, crafting your favourites with precision and passion. We appreciate your trust in us. Your meals are in expert hands.
+                </motion.p>
+              )}
+              {phase === 'closed' && (
+                <motion.div
+                  initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.3 }}
+                  className="mt-8 flex flex-col gap-3 md:flex-row md:flex-wrap md:gap-4"
+                >
+                  <Link href="/customer/dashboard" className="block w-full md:w-auto text-center px-10 py-3.5 bg-[#B80013] text-white rounded-full font-bold uppercase text-sm tracking-wide hover:bg-[#a20010] transition-all duration-200">
+                    Track Orders
+                  </Link>
+                  <Link href="/customer/login" className="block w-full md:w-auto text-center px-10 py-3.5 bg-white text-[#0d0d0d] rounded-full font-bold uppercase text-sm tracking-wide hover:bg-white/90 transition-all duration-200">
+                    Signup
+                  </Link>
+                </motion.div>
+              )}
             </div>
 
             {/* Countdown pill cards — below heading on mobile, right-aligned on desktop */}
-            {phase !== 'closed' && (
-              <motion.div
-                initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.2 }}
-                className="flex flex-col items-start md:items-end flex-shrink-0"
-              >
-                <p className="text-[#B80013] text-[9px] uppercase tracking-[0.4em] font-bold mb-4">
-                  {phase === 'open' ? 'Orders close in' : 'Orders open in'}
-                </p>
-                <div className="flex items-stretch gap-2">
-                  {([
-                    { label: 'Days',    value: timeLeft.days    },
-                    { label: 'Hours',   value: timeLeft.hours   },
-                    { label: 'Minutes', value: timeLeft.minutes },
-                    { label: 'Seconds', value: timeLeft.seconds },
-                  ] as const).map((u, i) => (
+            <motion.div
+              initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.2 }}
+              className="flex flex-col items-start md:items-end flex-shrink-0"
+            >
+              <p className="text-[#B80013] text-[9px] uppercase tracking-[0.4em] font-bold mb-4">
+                {phase === 'open' ? 'Orders close in' : phase === 'closed' ? 'Season Closed' : 'Orders open in'}
+              </p>
+              <div className="flex items-stretch gap-2">
+                {([
+                  { label: 'Days',    value: phase === 'closed' ? 0 : timeLeft.days    },
+                  { label: 'Hours',   value: phase === 'closed' ? 0 : timeLeft.hours   },
+                  { label: 'Minutes', value: phase === 'closed' ? 0 : timeLeft.minutes },
+                  { label: 'Seconds', value: phase === 'closed' ? 0 : timeLeft.seconds },
+                ] as const).map((u, i) => (
+                  <div
+                    key={i}
+                    className="flex flex-col items-center justify-center gap-1 px-4 py-3 md:px-5 md:py-4 rounded-2xl border border-white/10 bg-black/40 backdrop-blur-sm min-w-[60px] md:min-w-[72px]"
+                  >
                     <div
-                      key={i}
-                      className="flex flex-col items-center justify-center gap-1 px-4 py-3 md:px-5 md:py-4 rounded-2xl border border-white/10 bg-black/40 backdrop-blur-sm min-w-[60px] md:min-w-[72px]"
+                      className={`text-3xl md:text-4xl lg:text-5xl font-extrabold leading-none tabular-nums ${phase === 'closed' ? 'text-white/80' : 'text-white'}`}
+                      style={{ fontFamily: 'var(--font-roboto-condensed)' }}
                     >
-                      <div
-                        className="text-3xl md:text-4xl lg:text-5xl font-extrabold text-white leading-none tabular-nums"
-                        style={{ fontFamily: 'var(--font-roboto-condensed)' }}
-                      >
-                        {String(u.value).padStart(2, '0')}
-                      </div>
-                      <div className="text-[#B80013] text-[8px] uppercase tracking-[0.35em] font-bold">{u.label}</div>
+                      {String(u.value).padStart(2, '0')}
                     </div>
-                  ))}
-                </div>
-              </motion.div>
-            )}
+                    <div className="text-[#B80013] text-[8px] uppercase tracking-[0.35em] font-bold">{u.label}</div>
+                  </div>
+                ))}
+              </div>
+            </motion.div>
           </div>
         </div>
       </section>
