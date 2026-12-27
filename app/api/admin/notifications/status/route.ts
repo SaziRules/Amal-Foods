@@ -7,7 +7,7 @@ export async function GET() {
   const today = new Date().toISOString().split("T")[0];
   const todayStart = `${today}T00:00:00.000Z`;
 
-  const [campaignRes, notifRes, activeBatchRes] = await Promise.all([
+  const [campaignRes, notifRes, activeBatchRes, schedulesRes, correctedRes] = await Promise.all([
     supabaseAdmin
       .from("campaign_sends")
       .select("count")
@@ -28,6 +28,16 @@ export async function GET() {
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle(),
+
+    supabaseAdmin
+      .from("collection_schedules")
+      .select("order_number"),
+
+    supabaseAdmin
+      .from("notification_sends")
+      .select("order_number")
+      .eq("type", "date_correction")
+      .eq("status", "sent"),
   ]);
 
   const campaigns_today = (campaignRes.data as any)?.count ?? 0;
@@ -54,11 +64,34 @@ export async function GET() {
   const uniqueEligible = new Set(allEmails.filter((e: string) => !remindedSet.has(e)));
   const eligible_count = uniqueEligible.size;
 
+  /* Pending date corrections: schedules whose order_number has not yet
+     been corrected. Orders without an email can't be emailed and so are
+     excluded to avoid showing a number the admin can never clear. */
+  const correctedOrders = new Set(
+    (correctedRes.data ?? []).map((r: any) => r.order_number).filter(Boolean)
+  );
+  const uncorrectedOrderNumbers = Array.from(new Set(
+    (schedulesRes.data ?? [])
+      .map((s: any) => s.order_number)
+      .filter((n: string) => n && !correctedOrders.has(n))
+  ));
+  let pending_corrections = 0;
+  if (uncorrectedOrderNumbers.length > 0) {
+    const { data: ordersWithEmail } = await supabaseAdmin
+      .from("orders")
+      .select("order_number")
+      .in("order_number", uncorrectedOrderNumbers)
+      .not("email", "is", null)
+      .neq("email", "");
+    pending_corrections = ordersWithEmail?.length ?? 0;
+  }
+
   return NextResponse.json({
     available,
     campaigns_today,
     notifications_today,
     eligible_count,
+    pending_corrections,
     active_batch: activeBatchRes.data ?? null,
   });
 }

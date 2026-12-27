@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Send, Clock, CheckCircle2, Bell, RefreshCw, X, Eye, Monitor, Smartphone } from "lucide-react";
-import { buildCollectionReminder, buildOrderReady } from "@/lib/notificationTemplates";
+import { Send, Clock, CheckCircle2, Bell, RefreshCw, X, Eye, Monitor, Smartphone, AlertTriangle } from "lucide-react";
+import { buildCollectionReminder, buildOrderReady, buildDateCorrection, formatCollectionDate } from "@/lib/notificationTemplates";
 import { pickRandomGalleryImage } from "@/lib/galleryImages";
 
 const PREVIEW_BASE_URL = "https://www.amalfoods.co.za";
 const REMINDER_SUBJECT = "Your Amal Foods collection slot is ready to book";
 const READY_SUBJECT = "Your Amal Foods order is ready for collection";
+const CORRECTION_SUBJECT = "Correction: your Amal Foods collection date — ORD-10042";
 
 type ActiveBatch = {
   id: string;
@@ -23,6 +24,7 @@ type StatusData = {
   campaigns_today: number;
   notifications_today: number;
   eligible_count: number;
+  pending_corrections: number;
   active_batch: ActiveBatch | null;
 };
 
@@ -45,8 +47,12 @@ export default function NotificationsPanel() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [lastResult, setLastResult] = useState<{ sent: number; failed: number; remaining: number } | null>(null);
 
+  const [sendingCorrections, setSendingCorrections] = useState(false);
+  const [correctionConfirmOpen, setCorrectionConfirmOpen] = useState(false);
+  const [correctionResult, setCorrectionResult] = useState<{ sent: number; failed: number; remaining: number } | null>(null);
+
   const [previewOpen, setPreviewOpen] = useState(false);
-  const [previewType, setPreviewType] = useState<"reminder" | "ready">("reminder");
+  const [previewType, setPreviewType] = useState<"reminder" | "ready" | "correction">("reminder");
   const [previewDevice, setPreviewDevice] = useState<"desktop" | "mobile">("desktop");
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
@@ -56,6 +62,16 @@ export default function NotificationsPanel() {
     const html =
       previewType === "reminder"
         ? buildCollectionReminder({ customerName: "Thabo Nkosi", baseUrl: PREVIEW_BASE_URL, heroImage })
+        : previewType === "correction"
+        ? buildDateCorrection({
+            customerName: "Thabo Nkosi",
+            orderNumber: "ORD-10042",
+            location: "durban",
+            collectionDate: formatCollectionDate("2027-01-16"),
+            timeSlot: "12:00pm - 2:00pm",
+            baseUrl: PREVIEW_BASE_URL,
+            heroImage,
+          })
         : buildOrderReady({ customerName: "Thabo Nkosi", orderNumber: "ORD-10042", location: "durban", baseUrl: PREVIEW_BASE_URL, heroImage });
     const frame = iframeRef.current;
     const doc = frame.contentDocument || frame.contentWindow?.document;
@@ -108,6 +124,28 @@ export default function NotificationsPanel() {
     }
   }
 
+  async function handleSendCorrections() {
+    setSendingCorrections(true);
+    setCorrectionConfirmOpen(false);
+    setCorrectionResult(null);
+    try {
+      const res = await fetch("/api/admin/notifications/send-corrections", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setCorrectionResult({ sent: data.sent, failed: data.failed, remaining: data.remaining_corrections });
+      }
+    } catch {
+      /* network error — user will see stale status */
+    } finally {
+      await loadAll();
+      setSendingCorrections(false);
+    }
+  }
+
   const TOTAL = 300;
   const usedToday = status ? (TOTAL - status.available) : 0;
   const usedPct = Math.min((usedToday / TOTAL) * 100, 100);
@@ -130,7 +168,10 @@ export default function NotificationsPanel() {
   const fmtDate = (iso: string) =>
     new Date(iso).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" });
 
-  const previewSubject = previewType === "reminder" ? REMINDER_SUBJECT : READY_SUBJECT;
+  const previewSubject =
+    previewType === "reminder" ? REMINDER_SUBJECT
+    : previewType === "correction" ? CORRECTION_SUBJECT
+    : READY_SUBJECT;
 
   return (
     <div className="mt-8">
@@ -212,6 +253,50 @@ export default function NotificationsPanel() {
             </p>
           </div>
 
+          {/* Date correction (one-off) */}
+          {(status?.pending_corrections ?? 0) > 0 && (
+            <div className="bg-[#B80013]/[0.06] border border-[#B80013]/25 rounded-[8px] px-4 py-3.5 mb-3">
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <AlertTriangle size={14} className="text-[#B80013] shrink-0 mt-0.5" />
+                  <div className="min-w-0">
+                    <p className="text-[12px] font-semibold text-white">
+                      {status!.pending_corrections.toLocaleString()} booking{status!.pending_corrections !== 1 ? "s" : ""} need a date correction email
+                    </p>
+                    <p className="text-[11px] text-white/45 mt-0.5">
+                      One-off send to customers who received an earlier confirmation with the wrong date.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setCorrectionConfirmOpen(true)}
+                  disabled={sendingCorrections || (status?.available ?? 0) <= 0}
+                  className="flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold bg-[#B80013] hover:bg-[#c8001a] text-white rounded-[6px] transition cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed active:scale-[0.97] shrink-0"
+                >
+                  {sendingCorrections ? (
+                    <><span className="w-3 h-3 border border-white/40 border-t-white rounded-full animate-spin" /> Sending…</>
+                  ) : (
+                    <><Send size={11} /> Send Corrections</>
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Correction result banner */}
+          {correctionResult && (
+            <div className="bg-green-500/[0.06] border border-green-500/20 rounded-[8px] px-4 py-3 mb-3 flex items-center justify-between">
+              <p className="text-[12px] text-green-400">
+                Correction sent to {correctionResult.sent} customer{correctionResult.sent !== 1 ? "s" : ""}
+                {correctionResult.failed > 0 && <span className="text-red-400/70"> · {correctionResult.failed} failed</span>}
+                {correctionResult.remaining > 0 && <span className="text-white/30"> · {correctionResult.remaining} remaining</span>}
+              </p>
+              <button onClick={() => setCorrectionResult(null)} className="text-white/20 hover:text-white/50 transition cursor-pointer">
+                <X size={12} />
+              </button>
+            </div>
+          )}
+
           {/* Active batch progress */}
           {activeBatch && (
             <div className="bg-[#111111] border border-white/[0.07] rounded-[8px] px-4 py-3.5 mb-3">
@@ -267,11 +352,21 @@ export default function NotificationsPanel() {
                           className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border ${
                             row.type === "reminder"
                               ? "bg-teal-500/[0.08] border-teal-500/20 text-teal-400/80"
+                              : row.type === "date_correction"
+                              ? "bg-[#B80013]/[0.1] border-[#B80013]/30 text-[#B80013]"
                               : "bg-blue-500/[0.08] border-blue-500/20 text-blue-400/80"
                           }`}
                         >
-                          {row.type === "reminder" ? <Bell size={9} /> : <Send size={9} />}
-                          {row.type === "reminder" ? "Reminder" : "Ready"}
+                          {row.type === "reminder"
+                            ? <Bell size={9} />
+                            : row.type === "date_correction"
+                            ? <AlertTriangle size={9} />
+                            : <Send size={9} />}
+                          {row.type === "reminder"
+                            ? "Reminder"
+                            : row.type === "date_correction"
+                            ? "Correction"
+                            : "Ready"}
                         </span>
                       </td>
                       <td className="px-4 py-2.5 text-[11px] text-white/35 whitespace-nowrap">{fmtDate(row.created_at)}</td>
@@ -346,6 +441,52 @@ export default function NotificationsPanel() {
         </div>
       )}
 
+      {/* Correction confirmation modal */}
+      {correctionConfirmOpen && (
+        <div
+          className="fixed inset-0 z-[70] bg-black/70 flex items-end sm:items-center justify-center p-0 sm:p-6"
+          onClick={() => setCorrectionConfirmOpen(false)}
+        >
+          <div
+            className="bg-[#111111] border border-white/[0.1] rounded-t-[20px] sm:rounded-[14px] w-full sm:max-w-sm p-6 sm:p-8"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sm:hidden w-8 h-1 bg-white/20 rounded-full mx-auto mb-5" />
+            <p
+              className="text-[11px] uppercase tracking-[0.12em] text-[#B80013] mb-3"
+              style={{ fontFamily: "var(--font-heading)" }}
+            >
+              Send Date Corrections
+            </p>
+            <p className="text-[14px] font-semibold text-white mb-1">
+              {Math.min(status?.pending_corrections ?? 0, status?.available ?? 0).toLocaleString()} correction email{(status?.pending_corrections ?? 0) !== 1 ? "s" : ""} will be sent
+            </p>
+            <p className="text-[13px] text-white/40 mb-6">
+              {status?.pending_corrections.toLocaleString()} booking{(status?.pending_corrections ?? 0) !== 1 ? "s" : ""} pending · {status?.available} slots available today.
+              {(status?.pending_corrections ?? 0) > (status?.available ?? 0) && (
+                <span className="block mt-1 text-yellow-400/60">
+                  Remaining {((status?.pending_corrections ?? 0) - (status?.available ?? 0)).toLocaleString()} can be sent tomorrow.
+                </span>
+              )}
+            </p>
+            <div className="flex gap-3">
+              <button
+                onClick={() => setCorrectionConfirmOpen(false)}
+                className="flex-1 h-10 border border-white/[0.07] text-[13px] text-white/60 hover:text-white rounded-[8px] transition cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleSendCorrections}
+                className="flex-1 h-10 bg-[#B80013] hover:bg-[#c8001a] text-[13px] font-semibold text-white rounded-[8px] transition cursor-pointer"
+              >
+                Send Now
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Email preview modal */}
       {previewOpen && (
         <div className="fixed inset-0 z-[80] bg-black/90 flex flex-col">
@@ -378,6 +519,14 @@ export default function NotificationsPanel() {
                 }`}
               >
                 <Send size={10} /> Order Ready
+              </button>
+              <button
+                onClick={() => setPreviewType("correction")}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-[5px] text-[11px] font-medium transition cursor-pointer ${
+                  previewType === "correction" ? "bg-[#B80013] text-white" : "text-white/40 hover:text-white"
+                }`}
+              >
+                <AlertTriangle size={10} /> Correction
               </button>
             </div>
 
