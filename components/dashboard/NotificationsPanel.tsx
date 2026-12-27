@@ -1,7 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Send, Clock, CheckCircle2, Bell, RefreshCw, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Send, Clock, CheckCircle2, Bell, RefreshCw, X, Eye, Monitor, Smartphone } from "lucide-react";
+import { buildCollectionReminder, buildOrderReady } from "@/lib/notificationTemplates";
+
+const PREVIEW_BASE_URL = "https://www.amalfoods.co.za";
+const REMINDER_SUBJECT = "Your Amal Foods collection slot is ready to book";
+const READY_SUBJECT = "Your Amal Foods order is ready for collection";
 
 type ActiveBatch = {
   id: string;
@@ -38,6 +43,33 @@ export default function NotificationsPanel() {
   const [sendingReminders, setSendingReminders] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [lastResult, setLastResult] = useState<{ sent: number; failed: number; remaining: number } | null>(null);
+
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewType, setPreviewType] = useState<"reminder" | "ready">("reminder");
+  const [previewDevice, setPreviewDevice] = useState<"desktop" | "mobile">("desktop");
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+
+  useEffect(() => {
+    if (!previewOpen || !iframeRef.current) return;
+    const html =
+      previewType === "reminder"
+        ? buildCollectionReminder({ customerName: "Thabo Nkosi", baseUrl: PREVIEW_BASE_URL })
+        : buildOrderReady({ customerName: "Thabo Nkosi", orderNumber: "ORD-10042", location: "durban", baseUrl: PREVIEW_BASE_URL });
+    const frame = iframeRef.current;
+    const doc = frame.contentDocument || frame.contentWindow?.document;
+    if (!doc) return;
+    doc.open();
+    doc.write(html);
+    doc.close();
+    const adjust = () => {
+      if (frame.contentDocument?.body) {
+        frame.style.height = frame.contentDocument.body.scrollHeight + "px";
+      }
+    };
+    frame.addEventListener("load", adjust);
+    setTimeout(adjust, 120);
+    return () => frame.removeEventListener("load", adjust);
+  }, [previewOpen, previewType]);
 
   async function loadAll() {
     setLoading(true);
@@ -96,6 +128,8 @@ export default function NotificationsPanel() {
   const fmtDate = (iso: string) =>
     new Date(iso).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" });
 
+  const previewSubject = previewType === "reminder" ? REMINDER_SUBJECT : READY_SUBJECT;
+
   return (
     <div className="mt-8">
       {/* Header */}
@@ -107,6 +141,12 @@ export default function NotificationsPanel() {
           — Notifications —
         </p>
         <div className="flex items-center gap-2">
+          <button
+            onClick={() => setPreviewOpen(true)}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] border border-white/10 rounded-[6px] text-white/40 hover:text-white hover:border-white/20 transition cursor-pointer"
+          >
+            <Eye size={11} /> Preview
+          </button>
           <button
             onClick={() => loadAll()}
             className="flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] border border-white/10 rounded-[6px] text-white/40 hover:text-white hover:border-white/20 transition cursor-pointer"
@@ -299,6 +339,91 @@ export default function NotificationsPanel() {
               >
                 Send Now
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Email preview modal */}
+      {previewOpen && (
+        <div className="fixed inset-0 z-[80] bg-black/90 flex flex-col">
+          {/* Top bar */}
+          <div className="flex items-center justify-between gap-3 px-5 py-3 border-b border-white/[0.07] bg-[#0f0f0f] flex-shrink-0">
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => setPreviewOpen(false)}
+                className="text-white/40 hover:text-white transition cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+              <p className="text-[13px] font-semibold text-white">Email Preview</p>
+            </div>
+
+            {/* Type tabs */}
+            <div className="flex gap-1 p-1 bg-white/[0.05] rounded-[8px]">
+              <button
+                onClick={() => setPreviewType("reminder")}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-[5px] text-[11px] font-medium transition cursor-pointer ${
+                  previewType === "reminder" ? "bg-[#B80013] text-white" : "text-white/40 hover:text-white"
+                }`}
+              >
+                <Bell size={10} /> Reminder
+              </button>
+              <button
+                onClick={() => setPreviewType("ready")}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-[5px] text-[11px] font-medium transition cursor-pointer ${
+                  previewType === "ready" ? "bg-[#B80013] text-white" : "text-white/40 hover:text-white"
+                }`}
+              >
+                <Send size={10} /> Order Ready
+              </button>
+            </div>
+
+            {/* Device toggle */}
+            <div className="flex gap-1 p-1 bg-white/[0.05] rounded-[8px]">
+              <button
+                onClick={() => setPreviewDevice("desktop")}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-[5px] text-[11px] font-medium transition cursor-pointer ${
+                  previewDevice === "desktop" ? "bg-white/[0.1] text-white" : "text-white/40 hover:text-white"
+                }`}
+              >
+                <Monitor size={11} /> Desktop
+              </button>
+              <button
+                onClick={() => setPreviewDevice("mobile")}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-[5px] text-[11px] font-medium transition cursor-pointer ${
+                  previewDevice === "mobile" ? "bg-white/[0.1] text-white" : "text-white/40 hover:text-white"
+                }`}
+              >
+                <Smartphone size={11} /> Mobile
+              </button>
+            </div>
+          </div>
+
+          {/* Scroll area */}
+          <div className="flex-1 overflow-auto bg-[#1a1a1a] flex justify-center py-10 px-4">
+            <div
+              className="w-full transition-all duration-300"
+              style={{ maxWidth: previewDevice === "desktop" ? 620 : 400 }}
+            >
+              {/* Fake email chrome */}
+              <div className="bg-[#111] border border-white/[0.08] border-b-0 rounded-t-[10px] px-5 py-3.5 space-y-1.5">
+                <div className="flex gap-3 text-[11px]">
+                  <span className="text-white/25 w-14 flex-shrink-0">From</span>
+                  <span className="text-white/55">Amal Foods &lt;admin@amalfoods.co.za&gt;</span>
+                </div>
+                <div className="flex gap-3 text-[11px]">
+                  <span className="text-white/25 w-14 flex-shrink-0">Subject</span>
+                  <span className="text-white/80 font-medium">{previewSubject}</span>
+                </div>
+              </div>
+              {/* Iframe */}
+              <iframe
+                ref={iframeRef}
+                className="w-full border-0 block"
+                style={{ minHeight: 500 }}
+                title="Email preview"
+              />
             </div>
           </div>
         </div>
