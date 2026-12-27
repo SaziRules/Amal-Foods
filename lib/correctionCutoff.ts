@@ -5,7 +5,7 @@
  * the correct date and no correction is needed.
  *
  * Set just after the last correction batch completed (2026-12-27 ~18:27 UTC)
- * with a buffer to cover any in-flight writes. Adjust only if you discover
- * a stray pre-fix booking that was created later than this value.
+ * with a ~30 min buffer. Adjust only if you discover a stray pre-fix
+ * booking that was created later than this value.
  */
-export const CORRECTION_CUTOFF_ISO = "2026-12-28T00:00:00Z";
+export const CORRECTION_CUTOFF_ISO = "2026-12-27T19:00:00Z";
