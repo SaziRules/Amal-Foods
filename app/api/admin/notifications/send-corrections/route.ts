@@ -3,6 +3,7 @@ import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { sendBrevoEmail } from "@/lib/brevo";
 import { buildDateCorrection, formatCollectionDate } from "@/lib/notificationTemplates";
 import { pickRandomGalleryImage } from "@/lib/galleryImages";
+import { CORRECTION_CUTOFF_ISO } from "@/lib/correctionCutoff";
 
 export const maxDuration = 60;
 
@@ -36,7 +37,8 @@ async function buildEligible(): Promise<EligibleBooking[]> {
   const [schedulesRes, correctedRes] = await Promise.all([
     supabaseAdmin
       .from("collection_schedules")
-      .select("order_number, location, collection_date, time_slot"),
+      .select("order_number, location, collection_date, time_slot")
+      .lt("created_at", CORRECTION_CUTOFF_ISO),
     supabaseAdmin
       .from("notification_sends")
       .select("order_number")

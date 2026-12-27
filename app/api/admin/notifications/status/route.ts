@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { CORRECTION_CUTOFF_ISO } from "@/lib/correctionCutoff";
 
 const DAILY_LIMIT = 300;
 
@@ -31,7 +32,8 @@ export async function GET() {
 
     supabaseAdmin
       .from("collection_schedules")
-      .select("order_number"),
+      .select("order_number")
+      .lt("created_at", CORRECTION_CUTOFF_ISO),
 
     supabaseAdmin
       .from("notification_sends")
