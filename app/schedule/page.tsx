@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -31,6 +31,11 @@ interface OrderPreview {
   items_count: number;
   email: string | null;
   booked_slot: BookedSlot | null;
+}
+
+interface Availability {
+  limits: Record<string, number>;
+  counts: Record<string, Record<string, number>>;
 }
 
 function formatBookedDate(isoDate: string): string {
@@ -160,9 +165,25 @@ export default function SchedulePage() {
   const [submitted, setSubmitted]     = useState(false);
   const [loading, setLoading]         = useState(false);
   const [apiError, setApiError]       = useState<string | null>(null);
+  const [availability, setAvailability] = useState<Availability | null>(null);
 
   const durbanDates = useMemo(() => getDurbanDates(), []);
   const slots       = useMemo(() => (selectedDate ? getDurbanSlots(selectedDate) : []), [selectedDate]);
+
+  useEffect(() => {
+    fetch('/api/collection-availability')
+      .then(r => r.ok ? r.json() : null)
+      .then(data => { if (data?.limits) setAvailability(data); })
+      .catch(() => {});
+  }, []);
+
+  function isDateFull(loc: LocationId, d: Date): boolean {
+    if (!availability) return false;
+    const limit = availability.limits[loc];
+    if (!limit) return false;
+    const count = availability.counts[loc]?.[toLocalDateString(d)] ?? 0;
+    return count >= limit;
+  }
 
   async function handleNext() {
     // Step 1 — first click verifies the order, second click advances
@@ -536,18 +557,22 @@ export default function SchedulePage() {
                   <div className="grid grid-cols-5 gap-1.5">
                     {durbanDates.map((d, i) => {
                       const sel = selectedDate?.toDateString() === d.toDateString();
+                      const full = isDateFull('durban', d);
                       return (
                         <button
                           key={i}
-                          onClick={() => { setSelectedDate(d); setSelectedSlot(null); }}
+                          disabled={full}
+                          onClick={() => { if (!full) { setSelectedDate(d); setSelectedSlot(null); } }}
                           className={`flex flex-col items-center py-2.5 rounded-xl border transition-all duration-150 ${
-                            sel
+                            full
+                              ? 'border-white/5 opacity-40 cursor-not-allowed text-white/30'
+                              : sel
                               ? 'border-[#B80013] bg-[#B80013]/12 text-white'
                               : 'border-white/10 hover:border-white/25 text-white/50'
                           }`}
                         >
-                          <span className={`text-[7px] uppercase tracking-wide mb-0.5 ${sel ? 'text-[#B80013]' : 'text-white/25'}`}>
-                            {d.toLocaleDateString('en-ZA', { weekday: 'short' })}
+                          <span className={`text-[7px] uppercase tracking-wide mb-0.5 ${full ? 'text-[#B80013]/60' : sel ? 'text-[#B80013]' : 'text-white/25'}`}>
+                            {full ? 'Full' : d.toLocaleDateString('en-ZA', { weekday: 'short' })}
                           </span>
                           <span
                             className="font-extrabold text-sm leading-none"
@@ -625,16 +650,22 @@ export default function SchedulePage() {
                 <div className="grid grid-cols-2 gap-3 mb-6">
                   {PMB_DATES.map((d, i) => {
                     const sel = selectedDate?.toDateString() === d.toDateString();
+                    const full = isDateFull('pmb', d);
                     return (
                       <button
                         key={i}
-                        onClick={() => setSelectedDate(d)}
+                        disabled={full}
+                        onClick={() => { if (!full) setSelectedDate(d); }}
                         className={`flex flex-col items-center py-8 px-3 rounded-2xl border transition-all duration-150 ${
-                          sel ? 'border-[#B80013] bg-[#B80013]/10' : 'border-white/10 hover:border-white/20'
+                          full
+                            ? 'border-white/5 opacity-40 cursor-not-allowed'
+                            : sel
+                            ? 'border-[#B80013] bg-[#B80013]/10'
+                            : 'border-white/10 hover:border-white/20'
                         }`}
                       >
-                        <span className={`text-[9px] uppercase tracking-widest mb-2 ${sel ? 'text-[#B80013]' : 'text-white/30'}`}>
-                          {d.toLocaleDateString('en-ZA', { weekday: 'long' })}
+                        <span className={`text-[9px] uppercase tracking-widest mb-2 ${full ? 'text-[#B80013]/60' : sel ? 'text-[#B80013]' : 'text-white/30'}`}>
+                          {full ? 'Fully Booked' : d.toLocaleDateString('en-ZA', { weekday: 'long' })}
                         </span>
                         <span
                           className="font-extrabold text-2xl leading-none"
@@ -642,7 +673,7 @@ export default function SchedulePage() {
                         >
                           Jan {d.getDate()}
                         </span>
-                        {sel && <Check size={14} className="text-[#B80013] mt-3" />}
+                        {sel && !full && <Check size={14} className="text-[#B80013] mt-3" />}
                       </button>
                     );
                   })}
