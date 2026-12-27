@@ -40,6 +40,13 @@ function formatBookedDate(isoDate: string): string {
   });
 }
 
+function toLocalDateString(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 const LOCATIONS: LocationConfig[] = [
   {
     id: 'durban',
@@ -196,7 +203,7 @@ export default function SchedulePage() {
           body: JSON.stringify({
             order_number:    orderPreview?.order_number ?? orderNumber.trim(),
             location,
-            collection_date: selectedDate!.toISOString().split('T')[0],
+            collection_date: toLocalDateString(selectedDate!),
             time_slot:       selectedSlot ?? null,
           }),
         });
