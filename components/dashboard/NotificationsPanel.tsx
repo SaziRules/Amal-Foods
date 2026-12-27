@@ -50,6 +50,7 @@ export default function NotificationsPanel() {
   const [sendingCorrections, setSendingCorrections] = useState(false);
   const [correctionConfirmOpen, setCorrectionConfirmOpen] = useState(false);
   const [correctionResult, setCorrectionResult] = useState<{ sent: number; failed: number; remaining: number } | null>(null);
+  const [correctionError, setCorrectionError] = useState<string | null>(null);
 
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewType, setPreviewType] = useState<"reminder" | "ready" | "correction">("reminder");
@@ -128,18 +129,21 @@ export default function NotificationsPanel() {
     setSendingCorrections(true);
     setCorrectionConfirmOpen(false);
     setCorrectionResult(null);
+    setCorrectionError(null);
     try {
       const res = await fetch("/api/admin/notifications/send-corrections", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({}),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setCorrectionResult({ sent: data.sent, failed: data.failed, remaining: data.remaining_corrections });
+      } else {
+        setCorrectionError(data?.error ?? `Request failed (HTTP ${res.status}).`);
       }
     } catch {
-      /* network error — user will see stale status */
+      setCorrectionError("Network error — please check your connection and try again.");
     } finally {
       await loadAll();
       setSendingCorrections(false);
@@ -292,6 +296,22 @@ export default function NotificationsPanel() {
                 {correctionResult.remaining > 0 && <span className="text-white/30"> · {correctionResult.remaining} remaining</span>}
               </p>
               <button onClick={() => setCorrectionResult(null)} className="text-white/20 hover:text-white/50 transition cursor-pointer">
+                <X size={12} />
+              </button>
+            </div>
+          )}
+
+          {/* Correction error banner */}
+          {correctionError && (
+            <div className="bg-red-500/[0.06] border border-red-500/25 rounded-[8px] px-4 py-3 mb-3 flex items-start justify-between gap-3">
+              <div className="flex items-start gap-2 min-w-0">
+                <AlertTriangle size={13} className="text-red-400 shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <p className="text-[12px] font-semibold text-red-400">Correction send failed</p>
+                  <p className="text-[11px] text-red-300/70 mt-0.5 break-words">{correctionError}</p>
+                </div>
+              </div>
+              <button onClick={() => setCorrectionError(null)} className="text-white/20 hover:text-white/50 transition cursor-pointer shrink-0">
                 <X size={12} />
               </button>
             </div>
