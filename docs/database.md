@@ -1,5 +1,6 @@
 -- WARNING: This schema is for context only and is not meant to be run.
 -- Table order and constraints may not be valid for execution.
+-- Last updated: 2026-12-27 (added notification_batches, notification_sends)
 
 CREATE TABLE public.orders (
   id uuid NOT NULL DEFAULT uuid_generate_v4(),
@@ -99,3 +100,30 @@ CREATE TABLE public.campaigns (
   created_at timestamp with time zone NOT NULL DEFAULT now(),
   CONSTRAINT campaigns_pkey PRIMARY KEY (id)
 );
+CREATE TABLE public.notification_batches (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  type text NOT NULL CHECK (type IN ('reminder', 'ready')),
+  subject text NOT NULL,
+  total_eligible integer NOT NULL DEFAULT 0,
+  sent_count integer NOT NULL DEFAULT 0,
+  failed_count integer NOT NULL DEFAULT 0,
+  status text NOT NULL DEFAULT 'in_progress' CHECK (status IN ('in_progress', 'complete')),
+  created_by text,
+  created_at timestamp with time zone NOT NULL DEFAULT now(),
+  CONSTRAINT notification_batches_pkey PRIMARY KEY (id)
+);
+CREATE TABLE public.notification_sends (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  batch_id uuid REFERENCES public.notification_batches(id) ON DELETE SET NULL,
+  type text NOT NULL CHECK (type IN ('reminder', 'ready')),
+  email text NOT NULL,
+  customer_name text,
+  order_number text,
+  status text NOT NULL DEFAULT 'sent' CHECK (status IN ('sent', 'failed')),
+  sent_at timestamp with time zone NOT NULL DEFAULT now(),
+  CONSTRAINT notification_sends_pkey PRIMARY KEY (id)
+);
+-- Indexes on notification_sends
+-- CREATE INDEX notification_sends_type_email_idx        ON public.notification_sends(type, email);
+-- CREATE INDEX notification_sends_type_email_order_idx  ON public.notification_sends(type, email, order_number);
+-- CREATE INDEX notification_sends_sent_at_idx           ON public.notification_sends(sent_at);
