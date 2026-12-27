@@ -22,5 +22,6 @@ export const GALLERY_IMAGES: string[] = [
 
 export function pickRandomGalleryImage(baseUrl: string): string {
   const idx = Math.floor(Math.random() * GALLERY_IMAGES.length);
-  return `${baseUrl}/images/gallery/${GALLERY_IMAGES[idx]}`;
+  const path = encodeURIComponent(`/images/gallery/${GALLERY_IMAGES[idx]}`);
+  return `${baseUrl}/_next/image?url=${path}&w=640&q=75`;
 }

@@ -17,7 +17,7 @@ export function buildCollectionReminder({
   heroImage?: string;
 }): string {
   const name = esc(customerName);
-  const hero = heroImage ?? `${baseUrl}/images/gallery/P64A3074.JPG`;
+  const hero = heroImage ?? `${baseUrl}/_next/image?url=${encodeURIComponent("/images/gallery/P64A3074.JPG")}&w=640&q=75`;
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -81,7 +81,7 @@ export function buildOrderReady({
   const name = esc(customerName);
   const order = esc(orderNumber);
   const branch = esc(LOCATION_DISPLAY[location] ?? location);
-  const hero = heroImage ?? `${baseUrl}/images/gallery/P64A3148.JPG`;
+  const hero = heroImage ?? `${baseUrl}/_next/image?url=${encodeURIComponent("/images/gallery/P64A3148.JPG")}&w=640&q=75`;
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
