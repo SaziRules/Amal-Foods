@@ -1,0 +1,308 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Send, Clock, CheckCircle2, Bell, RefreshCw, X } from "lucide-react";
+
+type ActiveBatch = {
+  id: string;
+  sent_count: number;
+  total_eligible: number;
+  failed_count: number;
+  status: string;
+  created_at: string;
+};
+
+type StatusData = {
+  available: number;
+  campaigns_today: number;
+  notifications_today: number;
+  eligible_count: number;
+  active_batch: ActiveBatch | null;
+};
+
+type HistoryRow = {
+  id: string;
+  type: string;
+  subject: string;
+  sent_count: number;
+  failed_count: number;
+  total_eligible: number;
+  status: string;
+  created_at: string;
+};
+
+export default function NotificationsPanel() {
+  const [status, setStatus] = useState<StatusData | null>(null);
+  const [history, setHistory] = useState<HistoryRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [sendingReminders, setSendingReminders] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [lastResult, setLastResult] = useState<{ sent: number; failed: number; remaining: number } | null>(null);
+
+  async function loadAll() {
+    setLoading(true);
+    const [statusRes, historyRes] = await Promise.all([
+      fetch("/api/admin/notifications/status").then((r) => r.json()),
+      fetch("/api/admin/notifications/history").then((r) => r.json()),
+    ]);
+    setStatus(statusRes);
+    setHistory(Array.isArray(historyRes) ? historyRes : []);
+    setLoading(false);
+  }
+
+  useEffect(() => { loadAll(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function handleSendReminders(batchId?: string) {
+    setSendingReminders(true);
+    setConfirmOpen(false);
+    setLastResult(null);
+    try {
+      const res = await fetch("/api/admin/notifications/send-reminders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(batchId ? { batch_id: batchId } : {}),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setLastResult({ sent: data.sent, failed: data.failed, remaining: data.remaining_eligible });
+      }
+    } catch {
+      /* network error — user will see stale status */
+    } finally {
+      await loadAll();
+      setSendingReminders(false);
+    }
+  }
+
+  const TOTAL = 300;
+  const usedToday = status ? (TOTAL - status.available) : 0;
+  const usedPct = Math.min((usedToday / TOTAL) * 100, 100);
+  const barColor = !status
+    ? "#B80013"
+    : status.available > 150
+    ? "#B80013"
+    : status.available > 50
+    ? "#eab308"
+    : "#ef4444";
+
+  const canSend = !sendingReminders && (status?.available ?? 0) > 0 && (status?.eligible_count ?? 0) > 0;
+  const willSend = status ? Math.min(status.eligible_count, status.available) : 0;
+
+  const activeBatch = status?.active_batch ?? null;
+  const batchPct = activeBatch
+    ? Math.min((activeBatch.sent_count / Math.max(activeBatch.total_eligible, 1)) * 100, 100)
+    : 0;
+
+  const fmtDate = (iso: string) =>
+    new Date(iso).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" });
+
+  return (
+    <div className="mt-8">
+      {/* Header */}
+      <div className="flex items-center justify-between mb-5">
+        <p
+          className="text-[11px] uppercase tracking-[0.12em] text-white/50"
+          style={{ fontFamily: "var(--font-heading)" }}
+        >
+          — Notifications —
+        </p>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => loadAll()}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] border border-white/10 rounded-[6px] text-white/40 hover:text-white hover:border-white/20 transition cursor-pointer"
+          >
+            <RefreshCw size={11} /> Refresh
+          </button>
+          {activeBatch ? (
+            <button
+              onClick={() => handleSendReminders(activeBatch.id)}
+              disabled={!canSend}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold bg-[#B80013]/[0.1] border border-[#B80013]/30 text-[#B80013]/80 hover:text-[#B80013] hover:border-[#B80013]/50 hover:bg-[#B80013]/[0.15] rounded-[6px] transition cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+            >
+              {sendingReminders ? (
+                <><span className="w-3 h-3 border border-[#B80013]/40 border-t-[#B80013] rounded-full animate-spin" /> Sending…</>
+              ) : (
+                <><Send size={11} /> Continue Batch</>
+              )}
+            </button>
+          ) : (
+            <button
+              onClick={() => setConfirmOpen(true)}
+              disabled={!canSend}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold bg-[#B80013] hover:bg-[#c8001a] text-white rounded-[6px] transition cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed active:scale-[0.97]"
+            >
+              {sendingReminders ? (
+                <><span className="w-3 h-3 border border-white/40 border-t-white rounded-full animate-spin" /> Sending…</>
+              ) : (
+                <><Bell size={11} /> Send Reminders</>
+              )}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="py-6 text-center text-white/25 text-xs uppercase tracking-widest">Loading…</div>
+      ) : (
+        <>
+          {/* Capacity gauge */}
+          <div className="bg-[#111111] border border-white/[0.07] rounded-[8px] px-4 py-3.5 mb-3">
+            <div className="flex items-center justify-between mb-2">
+              <p className="text-[10px] uppercase tracking-[0.12em] text-white/35" style={{ fontFamily: "var(--font-heading)" }}>
+                Sending capacity today
+              </p>
+              <p className="text-[12px] font-semibold text-white tabular-nums">
+                <span style={{ color: barColor }}>{status?.available ?? 0}</span>
+                <span className="text-white/30"> / {TOTAL} available</span>
+              </p>
+            </div>
+            <div className="h-[4px] bg-white/[0.07] rounded-full overflow-hidden">
+              <div
+                className="h-full rounded-full transition-all duration-500"
+                style={{ width: `${usedPct}%`, background: barColor }}
+              />
+            </div>
+            <p className="text-[10px] text-white/20 mt-1.5">
+              {status?.notifications_today ?? 0} notification{status?.notifications_today !== 1 ? "s" : ""} + {status?.campaigns_today ?? 0} campaign send{status?.campaigns_today !== 1 ? "s" : ""} used today
+              {(status?.eligible_count ?? 0) > 0 && (
+                <span className="text-white/35"> · {status!.eligible_count} customer{status!.eligible_count !== 1 ? "s" : ""} eligible</span>
+              )}
+            </p>
+          </div>
+
+          {/* Active batch progress */}
+          {activeBatch && (
+            <div className="bg-[#111111] border border-white/[0.07] rounded-[8px] px-4 py-3.5 mb-3">
+              <div className="flex items-center justify-between mb-2">
+                <p className="text-[10px] uppercase tracking-[0.12em] text-yellow-400/60" style={{ fontFamily: "var(--font-heading)" }}>
+                  Reminder batch in progress
+                </p>
+                <p className="text-[11px] text-white/40 tabular-nums">
+                  {activeBatch.sent_count.toLocaleString()} / {activeBatch.total_eligible.toLocaleString()} sent
+                </p>
+              </div>
+              <div className="h-[4px] bg-white/[0.07] rounded-full overflow-hidden mb-2">
+                <div
+                  className="h-full bg-yellow-500/60 rounded-full transition-all duration-500"
+                  style={{ width: `${batchPct}%` }}
+                />
+              </div>
+              <p className="text-[10px] text-white/25">
+                {(activeBatch.total_eligible - activeBatch.sent_count).toLocaleString()} remaining
+                {(status?.available ?? 0) > 0 && ` · ${status!.available} available today`}
+              </p>
+            </div>
+          )}
+
+          {/* Last send result */}
+          {lastResult && (
+            <div className="bg-green-500/[0.06] border border-green-500/20 rounded-[8px] px-4 py-3 mb-3 flex items-center justify-between">
+              <p className="text-[12px] text-green-400">
+                Sent to {lastResult.sent} customer{lastResult.sent !== 1 ? "s" : ""}
+                {lastResult.failed > 0 && <span className="text-red-400/70"> · {lastResult.failed} failed</span>}
+                {lastResult.remaining > 0 && <span className="text-white/30"> · {lastResult.remaining} remaining</span>}
+              </p>
+              <button onClick={() => setLastResult(null)} className="text-white/20 hover:text-white/50 transition cursor-pointer">
+                <X size={12} />
+              </button>
+            </div>
+          )}
+
+          {/* History */}
+          {history.length > 0 && (
+            <div className="border border-white/[0.07] rounded-[8px] overflow-hidden">
+              <div className="bg-[#111111] border-b border-white/[0.07] px-4 py-2.5">
+                <p className="text-[9px] uppercase tracking-[0.18em] text-white/25" style={{ fontFamily: "var(--font-heading)" }}>
+                  History
+                </p>
+              </div>
+              <table className="w-full border-collapse">
+                <tbody>
+                  {history.slice(0, 10).map((row) => (
+                    <tr key={row.id} className="border-b border-white/[0.04] last:border-0 hover:bg-white/[0.01]">
+                      <td className="px-4 py-2.5">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border ${
+                            row.type === "reminder"
+                              ? "bg-teal-500/[0.08] border-teal-500/20 text-teal-400/80"
+                              : "bg-blue-500/[0.08] border-blue-500/20 text-blue-400/80"
+                          }`}
+                        >
+                          {row.type === "reminder" ? <Bell size={9} /> : <Send size={9} />}
+                          {row.type === "reminder" ? "Reminder" : "Ready"}
+                        </span>
+                      </td>
+                      <td className="px-4 py-2.5 text-[11px] text-white/35 whitespace-nowrap">{fmtDate(row.created_at)}</td>
+                      <td className="px-4 py-2.5 text-[11px] text-white/50 tabular-nums">{row.sent_count} sent</td>
+                      <td className="px-4 py-2.5 text-[11px] text-white/25 tabular-nums">
+                        {row.failed_count > 0 && <span className="text-red-400/50">{row.failed_count} failed</span>}
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] border ${
+                            row.status === "complete"
+                              ? "bg-green-500/[0.08] border-green-500/20 text-green-400/70"
+                              : "bg-yellow-500/[0.08] border-yellow-500/20 text-yellow-400/70"
+                          }`}
+                        >
+                          {row.status === "complete" ? <CheckCircle2 size={9} /> : <Clock size={9} />}
+                          {row.status === "complete" ? "Complete" : "In progress"}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* Confirmation modal */}
+      {confirmOpen && (
+        <div
+          className="fixed inset-0 z-[70] bg-black/70 flex items-end sm:items-center justify-center p-0 sm:p-6"
+          onClick={() => setConfirmOpen(false)}
+        >
+          <div
+            className="bg-[#111111] border border-white/[0.1] rounded-t-[20px] sm:rounded-[14px] w-full sm:max-w-sm p-6 sm:p-8"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sm:hidden w-8 h-1 bg-white/20 rounded-full mx-auto mb-5" />
+            <p
+              className="text-[11px] uppercase tracking-[0.12em] text-[#B80013] mb-3"
+              style={{ fontFamily: "var(--font-heading)" }}
+            >
+              Send Schedule Reminders
+            </p>
+            <p className="text-[14px] font-semibold text-white mb-1">
+              {willSend.toLocaleString()} email{willSend !== 1 ? "s" : ""} will be sent
+            </p>
+            <p className="text-[13px] text-white/40 mb-6">
+              {status?.eligible_count.toLocaleString()} customers eligible · {status?.available} slots available today.
+              {(status?.eligible_count ?? 0) > (status?.available ?? 0) && (
+                <span className="block mt-1 text-yellow-400/60">
+                  Remaining {((status?.eligible_count ?? 0) - (status?.available ?? 0)).toLocaleString()} will be sent on subsequent days.
+                </span>
+              )}
+            </p>
+            <div className="flex gap-3">
+              <button
+                onClick={() => setConfirmOpen(false)}
+                className="flex-1 h-10 border border-white/[0.07] text-[13px] text-white/60 hover:text-white rounded-[8px] transition cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => handleSendReminders()}
+                className="flex-1 h-10 bg-[#B80013] hover:bg-[#c8001a] text-[13px] font-semibold text-white rounded-[8px] transition cursor-pointer"
+              >
+                Send Now
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
