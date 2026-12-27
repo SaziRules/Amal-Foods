@@ -5,7 +5,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { useRouter } from "next/navigation";
 import DashboardShell from "@/components/dashboard/DashboardShell";
 import {
-  Search, MapPin, Download, Trash2, X, Clock, CalendarDays, CheckCircle2, Mail,
+  Search, MapPin, Download, Trash2, Clock, CalendarDays, CheckCircle2, Mail,
 } from "lucide-react";
 import NotificationsPanel from "@/components/dashboard/NotificationsPanel";
 
@@ -15,6 +15,7 @@ const LOCATION_LABELS: Record<string, string> = {
   tongaat: "Tongaat",
   stanger: "Stanger",
 };
+const LOCATION_LIMITS: Record<string, number> = { durban: 50, pmb: 55 };
 const ALL_LOCATIONS = ["durban", "pmb", "tongaat", "stanger"];
 const PAGE_SIZE = 20;
 
@@ -23,6 +24,26 @@ function fmtDate(iso: string) {
   return new Date(y, m - 1, d).toLocaleDateString("en-ZA", {
     weekday: "short", day: "numeric", month: "short",
   });
+}
+
+function toLocalISO(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function getLocationDates(loc: string): string[] {
+  if (loc === "durban") {
+    const dates: string[] = [];
+    for (let day = 11; day <= 30; day++) {
+      const d = new Date(2027, 0, day);
+      if (d.getDay() !== 0) dates.push(toLocalISO(d));
+    }
+    return dates;
+  }
+  if (loc === "pmb") return ["2027-01-16", "2027-01-23"];
+  return [];
 }
 
 function fmtDateTime(iso: string) {
@@ -46,8 +67,8 @@ export default function ManagerCollectionsPage() {
   const [schedules, setSchedules]     = useState<any[]>([]);
   const [loading, setLoading]         = useState(true);
   const [search, setSearch]           = useState("");
-  const [locationFilter, setLocationFilter] = useState("all");
-  const [dateFilter, setDateFilter]   = useState("");
+  const [locationFilter, setLocationFilter] = useState("durban");
+  const [dateFilter, setDateFilter]   = useState<string>(() => getLocationDates("durban")[0] ?? "");
   const [page, setPage]               = useState(1);
   const [deleteTarget, setDeleteTarget] = useState<any>(null);
   const [deleting, setDeleting]       = useState(false);
@@ -111,18 +132,16 @@ export default function ManagerCollectionsPage() {
     });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const totalBookings = schedules.length;
-  const todayBookings = schedules.filter(s => s.collection_date === today).length;
   const locationCounts = ALL_LOCATIONS.reduce<Record<string, number>>((acc, loc) => {
     acc[loc] = schedules.filter(s => s.location === loc).length;
     return acc;
   }, {});
 
+  const currentDates = getLocationDates(locationFilter);
+
   const filtered = schedules.filter(s => {
     const mq = !search || s.order_number.toLowerCase().includes(search.toLowerCase());
-    const ml = locationFilter === "all" || s.location === locationFilter;
-    const md = !dateFilter || s.collection_date === dateFilter;
-    return mq && ml && md;
+    return mq && s.location === locationFilter && s.collection_date === dateFilter;
   });
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
@@ -146,7 +165,7 @@ export default function ManagerCollectionsPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `collections-${today}.csv`;
+    a.download = `collections-${locationFilter}-${dateFilter || today}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -204,9 +223,6 @@ export default function ManagerCollectionsPage() {
     </div>
   );
 
-  const durbanPct = Math.round(((locationCounts.durban ?? 0) / 50) * 100);
-  const pmbPct    = Math.round(((locationCounts.pmb ?? 0) / 55) * 100);
-
   return (
     <DashboardShell
       role="manager"
@@ -223,114 +239,128 @@ export default function ManagerCollectionsPage() {
         </button>
       }
     >
-      {/* KPI Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 border border-white/[0.07] rounded-[8px] overflow-hidden mb-6">
-        <div className="px-5 py-4 border-r border-b sm:border-b-0 border-white/[0.07]">
-          <div className="flex items-start justify-between mb-1.5">
-            <p className="text-[26px] font-bold text-white leading-none" style={{ fontFamily: "var(--font-heading)" }}>
-              {totalBookings}
-            </p>
-            <CalendarDays size={13} className="text-white/20 mt-1 shrink-0" />
-          </div>
-          <p className="text-[10px] uppercase tracking-[0.1em] text-white/40" style={{ fontFamily: "var(--font-heading)" }}>Total Bookings</p>
-          <p className="text-[10px] text-white/20 mt-0.5">all locations</p>
-        </div>
-
-        <div className="px-5 py-4 border-b sm:border-b-0 sm:border-r border-white/[0.07]">
-          <div className="flex items-start justify-between mb-1.5">
-            <p className="text-[26px] font-bold text-white leading-none" style={{ fontFamily: "var(--font-heading)" }}>
-              {todayBookings}
-            </p>
-            <Clock size={13} className="text-white/20 mt-1 shrink-0" />
-          </div>
-          <p className="text-[10px] uppercase tracking-[0.1em] text-white/40" style={{ fontFamily: "var(--font-heading)" }}>Today</p>
-          <p className="text-[10px] text-white/20 mt-0.5">{fmtDate(today)}</p>
-        </div>
-
-        <div className="px-5 py-4 border-r border-white/[0.07]">
-          <p className="text-[26px] font-bold text-white leading-none mb-1" style={{ fontFamily: "var(--font-heading)" }}>
-            {locationCounts.durban ?? 0}
-            <span className="text-[14px] font-normal text-white/30">/50</span>
-          </p>
-          <p className="text-[10px] uppercase tracking-[0.1em] text-white/40 mb-2" style={{ fontFamily: "var(--font-heading)" }}>Durban</p>
-          <div className="h-[3px] bg-white/[0.07] rounded-full overflow-hidden">
-            <div
-              className="h-full rounded-full transition-all duration-500"
-              style={{
-                width: `${Math.min(durbanPct, 100)}%`,
-                background: durbanPct >= 90 ? "#ef4444" : durbanPct >= 70 ? "#eab308" : "#B80013",
+      {/* Location tabs */}
+      <div className="flex items-center border-b border-white/[0.07] mb-6 overflow-x-auto [&::-webkit-scrollbar]:hidden">
+        {ALL_LOCATIONS.map(loc => {
+          const active = locationFilter === loc;
+          return (
+            <button
+              key={loc}
+              onClick={() => {
+                setLocationFilter(loc);
+                setDateFilter(getLocationDates(loc)[0] ?? "");
+                setSearch("");
               }}
-            />
-          </div>
-          <p className="text-[9px] text-white/25 uppercase tracking-widest mt-1">{durbanPct}% capacity</p>
-        </div>
-
-        <div className="px-5 py-4">
-          <p className="text-[26px] font-bold text-white leading-none mb-1" style={{ fontFamily: "var(--font-heading)" }}>
-            {locationCounts.pmb ?? 0}
-            <span className="text-[14px] font-normal text-white/30">/55</span>
-          </p>
-          <p className="text-[10px] uppercase tracking-[0.1em] text-white/40 mb-2" style={{ fontFamily: "var(--font-heading)" }}>PMB</p>
-          <div className="h-[3px] bg-white/[0.07] rounded-full overflow-hidden">
-            <div
-              className="h-full rounded-full transition-all duration-500"
-              style={{
-                width: `${Math.min(pmbPct, 100)}%`,
-                background: pmbPct >= 90 ? "#ef4444" : pmbPct >= 70 ? "#eab308" : "#B80013",
-              }}
-            />
-          </div>
-          <p className="text-[9px] text-white/25 uppercase tracking-widest mt-1">{pmbPct}% capacity</p>
-        </div>
+              className={`flex items-center gap-2 px-5 py-3 text-[12px] whitespace-nowrap border-b-2 transition -mb-px cursor-pointer ${
+                active
+                  ? "border-[#B80013] text-white font-medium"
+                  : "border-transparent text-white/40 hover:text-white/70"
+              }`}
+              style={{ fontFamily: "var(--font-heading)" }}
+            >
+              {LOCATION_LABELS[loc]}
+              <span className={`text-[10px] tabular-nums px-1.5 py-0.5 rounded-full ${
+                active ? "bg-[#B80013]/20 text-[#B80013]" : "bg-white/[0.06] text-white/35"
+              }`}>
+                {locationCounts[loc] ?? 0}
+              </span>
+            </button>
+          );
+        })}
       </div>
+
+      {/* Calendar grid for the selected location */}
+      {currentDates.length > 0 ? (
+        <div className="mb-8">
+          <div className="flex items-center justify-between mb-3">
+            <p className="text-[10px] uppercase tracking-[0.12em] text-white/35 font-medium" style={{ fontFamily: "var(--font-heading)" }}>
+              Select Date — {LOCATION_LABELS[locationFilter]}
+            </p>
+            <p className="text-[10px] uppercase tracking-[0.12em] text-white/25">
+              {currentDates.length} date{currentDates.length !== 1 ? "s" : ""}
+            </p>
+          </div>
+          <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-9 gap-2">
+            {currentDates.map(iso => {
+              const count = schedules.filter(s => s.location === locationFilter && s.collection_date === iso).length;
+              const limit = LOCATION_LIMITS[locationFilter] ?? 0;
+              const pct = limit > 0 ? Math.round((count / limit) * 100) : 0;
+              const selected = dateFilter === iso;
+              const isToday = iso === today;
+              const [y, m, d] = iso.split("-").map(Number);
+              const dateObj = new Date(y, m - 1, d);
+              const barColor = pct >= 100 ? "#ef4444" : pct >= 90 ? "#f97316" : pct >= 70 ? "#eab308" : "#B80013";
+              return (
+                <button
+                  key={iso}
+                  onClick={() => setDateFilter(iso)}
+                  className={`relative p-3 rounded-[10px] border transition text-left cursor-pointer ${
+                    selected
+                      ? "border-[#B80013] bg-[#B80013]/[0.08]"
+                      : "border-white/[0.07] bg-white/[0.02] hover:border-white/[0.2]"
+                  }`}
+                >
+                  {isToday && (
+                    <span className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-[#B80013]" />
+                  )}
+                  <p className={`text-[9px] uppercase tracking-[0.1em] mb-1 ${selected ? "text-[#B80013]" : "text-white/35"}`}>
+                    {dateObj.toLocaleDateString("en-ZA", { weekday: "short" })}
+                  </p>
+                  <p className="text-[22px] font-bold text-white leading-none mb-2" style={{ fontFamily: "var(--font-heading)" }}>
+                    {dateObj.getDate()}
+                    <span className="text-[10px] font-normal text-white/30 ml-1">
+                      {dateObj.toLocaleDateString("en-ZA", { month: "short" })}
+                    </span>
+                  </p>
+                  {limit > 0 ? (
+                    <>
+                      <div className="flex items-baseline gap-1 mb-1.5">
+                        <span className="text-[13px] font-bold text-white tabular-nums">{count}</span>
+                        <span className="text-[9px] text-white/35 tabular-nums">/{limit}</span>
+                      </div>
+                      <div className="h-[2px] bg-white/[0.06] rounded-full overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all duration-500"
+                          style={{ width: `${Math.min(pct, 100)}%`, background: barColor }}
+                        />
+                      </div>
+                    </>
+                  ) : (
+                    <p className="text-[11px] text-white/35 tabular-nums">{count} booked</p>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+        <div className="border border-white/[0.07] rounded-[8px] p-12 text-center mb-8">
+          <CalendarDays size={22} className="text-white/20 mx-auto mb-3" />
+          <p className="text-white/40 text-[14px] font-medium mb-1">No dates configured</p>
+          <p className="text-white/20 text-[12px]">
+            Collection dates for {LOCATION_LABELS[locationFilter]} are still to be confirmed.
+          </p>
+        </div>
+      )}
 
       {/* Notifications panel */}
       <NotificationsPanel />
 
-      {/* Filters */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 mt-10 mb-6">
-        <div className="relative flex-1 min-w-0">
-          <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-white/30" />
-          <input
-            type="text"
-            placeholder="Search order number…"
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            className="w-full h-9 bg-white/[0.04] border border-white/[0.07] focus:border-[#B80013] rounded-[8px] outline-none text-[13px] text-white/70 placeholder-white/25 pl-9 pr-3 transition-colors"
-          />
+      {/* Search (scoped to the selected location + date) */}
+      {currentDates.length > 0 && (
+        <div className="mt-10 mb-6">
+          <div className="relative">
+            <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-white/30" />
+            <input
+              type="text"
+              placeholder={`Search order number on ${fmtDate(dateFilter)}…`}
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              className="w-full h-9 bg-white/[0.04] border border-white/[0.07] focus:border-[#B80013] rounded-[8px] outline-none text-[13px] text-white/70 placeholder-white/25 pl-9 pr-3 transition-colors"
+            />
+          </div>
         </div>
-        <div className="flex items-center bg-white/[0.04] border border-white/[0.07] rounded-[8px] p-1 gap-0.5 self-start overflow-x-auto [&::-webkit-scrollbar]:hidden shrink-0">
-          {["all", ...ALL_LOCATIONS].map(loc => (
-            <button
-              key={loc}
-              onClick={() => setLocationFilter(loc)}
-              className={`px-3 py-1.5 text-[11px] rounded-[6px] transition whitespace-nowrap cursor-pointer ${
-                locationFilter === loc ? "bg-[#1a1a1a] text-white font-medium" : "text-white/40 hover:text-white/70"
-              }`}
-            >
-              {loc === "all"
-                ? `All · ${schedules.length}`
-                : `${LOCATION_LABELS[loc]} · ${locationCounts[loc] ?? 0}`}
-            </button>
-          ))}
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <input
-            type="date"
-            value={dateFilter}
-            onChange={e => setDateFilter(e.target.value)}
-            className="h-9 bg-white/[0.04] border border-white/[0.07] focus:border-[#B80013] rounded-[8px] outline-none text-[13px] text-white/50 px-3 transition-colors [color-scheme:dark]"
-          />
-          {dateFilter && (
-            <button
-              onClick={() => setDateFilter("")}
-              className="flex items-center gap-1 text-[11px] text-white/40 hover:text-white transition cursor-pointer"
-            >
-              <X size={11} /> Clear
-            </button>
-          )}
-        </div>
-      </div>
+      )}
 
       {/* Desktop table */}
       <div className="hidden md:block border border-white/[0.07] rounded-[8px] mb-4">
