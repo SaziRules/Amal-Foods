@@ -147,7 +147,8 @@ export async function POST(req: Request) {
 
     if (insertErr) throw insertErr;
 
-    // Fire-and-forget confirmation email
+    // Confirmation email — awaited so we can log the outcome. The
+    // notification_sends row keeps the admin budget gauge accurate.
     if (order.email) {
       const customerName    = order.customer_name || "Customer";
       const dateDisplay     = formatDate(collection_date);
@@ -160,20 +161,22 @@ export async function POST(req: Request) {
            </p>`
         : "";
 
-      fetch("https://api.brevo.com/v3/smtp/email", {
-        method: "POST",
-        headers: {
-          "accept":        "application/json",
-          "api-key":       process.env.BREVO_API_KEY!,
-          "content-type":  "application/json",
-        },
-        body: JSON.stringify({
-          sender:  { name: "Amal Foods", email: "admin@amalfoods.co.za" },
-          to:      [{ email: order.email, name: customerName }],
-          cc:      [{ email: "orders@amalfoods.co.za" }],
-          replyTo: { email: "orders@amalfoods.co.za" },
-          subject: `Collection Booking Confirmed — ${canonicalOrderNumber}`,
-          htmlContent: `
+      let sendStatus: "sent" | "failed" = "failed";
+      try {
+        const brevoRes = await fetch("https://api.brevo.com/v3/smtp/email", {
+          method: "POST",
+          headers: {
+            "accept":        "application/json",
+            "api-key":       process.env.BREVO_API_KEY!,
+            "content-type":  "application/json",
+          },
+          body: JSON.stringify({
+            sender:  { name: "Amal Foods", email: "admin@amalfoods.co.za" },
+            to:      [{ email: order.email, name: customerName }],
+            cc:      [{ email: "orders@amalfoods.co.za" }],
+            replyTo: { email: "orders@amalfoods.co.za" },
+            subject: `Collection Booking Confirmed — ${canonicalOrderNumber}`,
+            htmlContent: `
 <div style="font-family:Arial,Helvetica,sans-serif;background-color:#f5f5f5;padding:30px 0;color:#333;">
   <div style="max-width:600px;margin:0 auto;background:#fff;overflow:hidden;box-shadow:0 3px 15px rgba(0,0,0,0.08);">
 
@@ -223,8 +226,24 @@ export async function POST(req: Request) {
     </div>
   </div>
 </div>`,
-        }),
-      }).catch(err => console.error("Collection confirmation email failed:", err));
+          }),
+        });
+        sendStatus = brevoRes.ok ? "sent" : "failed";
+        if (!brevoRes.ok) {
+          const errBody = await brevoRes.json().catch(() => ({}));
+          console.error("Collection confirmation Brevo error:", brevoRes.status, errBody);
+        }
+      } catch (err) {
+        console.error("Collection confirmation email failed:", err);
+      }
+
+      await supabaseAdmin.from("notification_sends").insert({
+        type: "booking_confirmation",
+        email: order.email.toLowerCase(),
+        customer_name: order.customer_name ?? null,
+        order_number: canonicalOrderNumber,
+        status: sendStatus,
+      });
     }
 
     return NextResponse.json({ booking });

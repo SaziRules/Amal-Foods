@@ -790,9 +790,16 @@ function SuccessScreen({
             </p>
           )}
 
-          {email && (
+          {email ? (
             <p className="text-white/25 text-xs border-l border-white/10 pl-3 mb-8 leading-relaxed">
               A confirmation email has been sent to <span className="text-white/50">{email}</span>.
+              If it doesn&apos;t arrive, you can check your booking any time by entering your order number
+              on the <Link href="/schedule" className="text-[#B80013]/80 hover:text-[#B80013] underline-offset-2 hover:underline">schedule page</Link>.
+            </p>
+          ) : (
+            <p className="text-white/25 text-xs border-l border-white/10 pl-3 mb-8 leading-relaxed">
+              Please save your order number — you can check your booking any time by entering it
+              on the <Link href="/schedule" className="text-[#B80013]/80 hover:text-[#B80013] underline-offset-2 hover:underline">schedule page</Link>.
             </p>
           )}
 

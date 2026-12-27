@@ -233,29 +233,61 @@ export default function NotificationsPanel() {
       ) : (
         <>
           {/* Capacity gauge */}
-          <div className="bg-[#111111] border border-white/[0.07] rounded-[8px] px-4 py-3.5 mb-3">
-            <div className="flex items-center justify-between mb-2">
-              <p className="text-[10px] uppercase tracking-[0.12em] text-white/35" style={{ fontFamily: "var(--font-heading)" }}>
-                Sending capacity today
-              </p>
-              <p className="text-[12px] font-semibold text-white tabular-nums">
-                <span style={{ color: barColor }}>{status?.available ?? 0}</span>
-                <span className="text-white/30"> / {TOTAL} available</span>
+          <div className="bg-[#111111] border border-white/[0.07] rounded-[8px] px-4 py-4 mb-3">
+            <div className="flex items-end justify-between mb-2.5">
+              <div>
+                <p className="text-[10px] uppercase tracking-[0.12em] text-white/35 mb-1" style={{ fontFamily: "var(--font-heading)" }}>
+                  Emails remaining today
+                </p>
+                <p className="text-[26px] font-bold leading-none tabular-nums" style={{ color: barColor, fontFamily: "var(--font-heading)" }}>
+                  {status?.available ?? 0}
+                  <span className="text-[14px] font-normal text-white/30"> / {TOTAL}</span>
+                </p>
+              </div>
+              <p className="text-[10px] text-white/30 tabular-nums text-right leading-snug">
+                {(TOTAL - (status?.available ?? 0)).toLocaleString()} sent today
               </p>
             </div>
-            <div className="h-[4px] bg-white/[0.07] rounded-full overflow-hidden">
+            <div className="h-[4px] bg-white/[0.07] rounded-full overflow-hidden mb-2.5">
               <div
                 className="h-full rounded-full transition-all duration-500"
                 style={{ width: `${usedPct}%`, background: barColor }}
               />
             </div>
-            <p className="text-[10px] text-white/20 mt-1.5">
-              {status?.notifications_today ?? 0} notification{status?.notifications_today !== 1 ? "s" : ""} + {status?.campaigns_today ?? 0} campaign send{status?.campaigns_today !== 1 ? "s" : ""} used today
+            <p className="text-[10px] text-white/30 leading-relaxed">
+              Shared across all outbound email: booking confirmations, collection reminders, order-ready notifications, corrections, and campaigns.
+            </p>
+            <p className="text-[10px] text-white/25 mt-1 tabular-nums">
+              {status?.notifications_today ?? 0} notification{status?.notifications_today !== 1 ? "s" : ""} + {status?.campaigns_today ?? 0} campaign send{status?.campaigns_today !== 1 ? "s" : ""}
               {(status?.eligible_count ?? 0) > 0 && (
-                <span className="text-white/35"> · {status!.eligible_count} customer{status!.eligible_count !== 1 ? "s" : ""} eligible</span>
+                <span className="text-white/35"> · {status!.eligible_count} customer{status!.eligible_count !== 1 ? "s" : ""} eligible for reminder</span>
               )}
             </p>
           </div>
+
+          {/* Budget warning banner */}
+          {status && status.available === 0 && (
+            <div className="bg-red-500/[0.08] border border-red-500/30 rounded-[8px] px-4 py-3 mb-3 flex items-start gap-2.5">
+              <AlertTriangle size={14} className="text-red-400 shrink-0 mt-0.5" />
+              <div>
+                <p className="text-[12px] font-semibold text-red-400">Daily budget exhausted</p>
+                <p className="text-[11px] text-red-300/70 mt-0.5 leading-relaxed">
+                  New booking confirmations, reminders, and other outbound emails will not be delivered until the daily cap resets (midnight UTC).
+                </p>
+              </div>
+            </div>
+          )}
+          {status && status.available > 0 && status.available <= 50 && (
+            <div className="bg-yellow-500/[0.08] border border-yellow-500/30 rounded-[8px] px-4 py-3 mb-3 flex items-start gap-2.5">
+              <AlertTriangle size={14} className="text-yellow-400 shrink-0 mt-0.5" />
+              <div>
+                <p className="text-[12px] font-semibold text-yellow-400">Budget running low</p>
+                <p className="text-[11px] text-yellow-300/70 mt-0.5 leading-relaxed">
+                  Only {status.available} email{status.available !== 1 ? "s" : ""} left for today. Hold off on reminders/campaigns so booking confirmations don't get blocked.
+                </p>
+              </div>
+            </div>
+          )}
 
           {/* Date correction (one-off) */}
           {(status?.pending_corrections ?? 0) > 0 && (
