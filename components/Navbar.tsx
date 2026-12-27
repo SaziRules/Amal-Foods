@@ -411,6 +411,7 @@ export default function Navbar() {
               { href: "/gallery", label: "Gallery" },
               { href: "/about", label: "About" },
               { href: "/contact", label: "Contact" },
+              { href: "/schedule", label: "Schedule Collection" },
             ].map((l) => {
               const isActive = l.href === "/" ? pathname === "/" : pathname?.startsWith(l.href);
               return (

@@ -25,6 +25,7 @@ import OrderPrepDisplay from "@/components/OrderPrepDisplay";
 import useOrderPrepExport from "@/components/OrderPrepExport";
 import CreateOrderModal from "@/components/CreateOrderModal";
 import CustomerDetailsModal from "@/components/CustomerDetailsModal.tsx";
+import CollectionSchedules from "@/components/CollectionSchedules";
 import DashboardShell from "@/components/dashboard/DashboardShell";
 
 function FeatureToast({
@@ -458,6 +459,9 @@ export default function ManagerDashboard() {
 
       {/* ── Order Prep ── */}
       <OrderPrepDisplay orders={orders} parseItems={parseItems} />
+
+      {/* ── Collection Schedules ── */}
+      <CollectionSchedules />
 
       {showCreateOrder && (
         <CreateOrderModal

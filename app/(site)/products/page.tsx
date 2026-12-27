@@ -870,11 +870,11 @@ export default function ProductsPage() {
                   initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.3 }}
                   className="mt-8 flex flex-col gap-3 md:flex-row md:flex-wrap md:gap-4"
                 >
-                  <Link href="/customer/dashboard" className="block w-full md:w-auto text-center px-10 py-3.5 bg-[#B80013] text-white rounded-full font-bold uppercase text-sm tracking-wide hover:bg-[#a20010] transition-all duration-200">
-                    Track Orders
+                  <Link href="/schedule" className="block w-full md:w-auto text-center px-10 py-3.5 bg-[#B80013] text-white rounded-full font-bold uppercase text-sm tracking-wide hover:bg-[#a20010] transition-all duration-200">
+                    Schedule Collection
                   </Link>
-                  <Link href="/customer/login" className="block w-full md:w-auto text-center px-10 py-3.5 bg-white text-[#0d0d0d] rounded-full font-bold uppercase text-sm tracking-wide hover:bg-white/90 transition-all duration-200">
-                    Signup
+                  <Link href="/customer/dashboard" className="block w-full md:w-auto text-center px-10 py-3.5 border border-white/25 text-white/80 rounded-full font-bold uppercase text-sm tracking-wide hover:border-white/60 hover:text-white transition-all duration-200">
+                    Track Orders
                   </Link>
                 </motion.div>
               )}

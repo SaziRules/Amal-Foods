@@ -10,6 +10,7 @@ import {
   Users,
   FileText,
   Mail,
+  CalendarCheck,
   RefreshCw,
   LogOut,
   ChevronLeft,
@@ -79,6 +80,16 @@ export default function DashboardShell({
       active: pathname === ordersHref,
       action: () => go(ordersHref),
     },
+    ...(role === "manager"
+      ? [
+          {
+            label: "Collections",
+            Icon: CalendarCheck,
+            active: pathname === "/dashboard/collections",
+            action: () => go("/dashboard/collections"),
+          },
+        ]
+      : []),
     ...(role === "admin"
       ? [
           {
@@ -104,6 +115,12 @@ export default function DashboardShell({
             Icon: Mail,
             active: pathname === "/admin/campaigns",
             action: () => go("/admin/campaigns"),
+          },
+          {
+            label: "Collections",
+            Icon: CalendarCheck,
+            active: pathname === "/admin/collections",
+            action: () => go("/admin/collections"),
           },
         ]
       : []),

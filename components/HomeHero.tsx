@@ -7,6 +7,7 @@ import confetti from 'canvas-confetti';
 
 const ORDER_DATE = new Date('2026-10-01T00:00:00');
 const CLOSE_DATE = new Date('2026-11-16T00:00:00');
+const NEXT_ORDER_DATE = new Date('2027-10-15T00:00:00');
 
 function KenBurns({
   children,
@@ -87,7 +88,14 @@ export default function HomeHero() {
           seconds: Math.floor((dist / 1000) % 60),
         });
       } else {
+        const dist = NEXT_ORDER_DATE.getTime() - now;
         setPhase('closed');
+        setTimeLeft({
+          days:    Math.floor(dist / 86400000),
+          hours:   Math.floor((dist / 3600000) % 24),
+          minutes: Math.floor((dist / 60000) % 60),
+          seconds: Math.floor((dist / 1000) % 60),
+        });
       }
     }
     tick();
@@ -108,44 +116,45 @@ export default function HomeHero() {
           className="w-full max-w-[900px] pt-10"
         >
           {phase === 'closed' ? (
-            /* ── SEASON CLOSED: gratitude messaging ── */
+            /* ── SEASON CLOSED: collection scheduling messaging ── */
             <>
               <div className="px-6 sm:px-12 lg:px-24 xl:px-32">
                 <div className="flex items-center gap-3 mb-6">
                   <span className="w-6 h-px bg-[#B80013]" />
                   <p className="text-[#B80013] text-xs uppercase tracking-[0.4em] font-bold">
-                    Thank You · From Our Kitchens To Yours
+                    Collection Open · January 2027
                   </p>
                 </div>
                 <h1
                   className="uppercase font-extrabold leading-[1.0] text-[2.6rem] sm:text-[3.5rem] md:text-[3.2rem] lg:text-[4.2rem] xl:text-[4.5rem] 2xl:text-[5rem]"
                   style={{ fontFamily: 'var(--font-roboto-condensed)', letterSpacing: '1px' }}
                 >
-                  Ramadan<span className="block whitespace-nowrap text-[#B80013]">Orders Closed.</span>
+                  Orders Ready.
+                  <span className="block text-[#B80013]">Schedule Now.</span>
                 </h1>
                 <p className="mt-6 border-l border-[#B80013]/35 pl-4 text-white/65 text-[0.95rem] md:text-[1rem] leading-relaxed max-w-md">
-                  Thank you for choosing Amal Foods for your Ramadan preparations. Our kitchens are now in full swing, crafting your favourites with precision and passion. We appreciate your trust in us. Your meals are in expert hands.
+                  Ordering is closed for this season. Book your collection slot now and choose a date and time that works for you.
                 </p>
 
                 <p className="text-white/35 text-[10px] uppercase tracking-[0.3em] font-bold mt-8 mb-3">
-                  Season Closed
+                  Next season opens in
                 </p>
                 <div className="flex items-stretch gap-2">
                   {[
-                    { label: 'Days' },
-                    { label: 'Hours' },
-                    { label: 'Minutes' },
-                    { label: 'Seconds' },
+                    { label: 'Days',    value: timeLeft.days    },
+                    { label: 'Hours',   value: timeLeft.hours   },
+                    { label: 'Minutes', value: timeLeft.minutes },
+                    { label: 'Seconds', value: timeLeft.seconds },
                   ].map((u, i) => (
                     <div
                       key={i}
                       className="flex flex-col items-center justify-center gap-1 px-4 py-3 rounded-2xl border border-white/10 bg-black/40 backdrop-blur-sm min-w-[60px] sm:min-w-[72px]"
                     >
                       <div
-                        className="text-3xl sm:text-4xl font-extrabold text-white/80 leading-none tabular-nums"
+                        className="text-3xl sm:text-4xl font-extrabold text-white leading-none tabular-nums"
                         style={{ fontFamily: 'var(--font-roboto-condensed)' }}
                       >
-                        00
+                        {String(u.value).padStart(2, '0')}
                       </div>
                       <div className="text-[#B80013] text-[8px] uppercase tracking-[0.35em] font-bold">
                         {u.label}
@@ -155,11 +164,11 @@ export default function HomeHero() {
                 </div>
               </div>
               <div className="mt-8 flex flex-col gap-3 px-6 sm:px-12 lg:px-24 xl:px-32 md:flex-row md:flex-wrap md:gap-4">
-                <a href="/customer/dashboard" className="block w-full md:w-auto text-center px-10 py-3.5 bg-[#B80013] text-white rounded-full font-bold uppercase text-sm tracking-wide hover:bg-[#a20010] transition-all duration-200">
-                  Track Orders
+                <a href="/schedule" className="block w-full md:w-auto text-center px-10 py-3.5 bg-[#B80013] text-white rounded-full font-bold uppercase text-sm tracking-wide hover:bg-[#a20010] transition-all duration-200">
+                  Schedule Collection
                 </a>
-                <a href="/customer/login" className="block w-full md:w-auto text-center px-10 py-3.5 bg-white text-[#0b0b0b] rounded-full font-bold uppercase text-sm tracking-wide hover:bg-white/90 transition-all duration-200">
-                  Signup
+                <a href="/customer/dashboard" className="block w-full md:w-auto text-center px-10 py-3.5 border border-white/25 text-white/80 rounded-full font-bold uppercase text-sm tracking-wide hover:border-white/60 hover:text-white transition-all duration-200">
+                  Track Orders
                 </a>
               </div>
             </>

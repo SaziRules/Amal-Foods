@@ -9,6 +9,7 @@ const NAV = [
   { href: '/products', label: 'Products' },
   { href: '/about', label: 'About' },
   { href: '/contact', label: 'Contact' },
+  { href: '/schedule', label: 'Schedule Collection' },
 ];
 
 const CONTACT = [

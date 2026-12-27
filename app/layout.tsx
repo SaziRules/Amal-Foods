@@ -1,9 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { CartProvider } from "@/context/CartContext";
-import Navbar from "@/components/Navbar";
-import FloatingButtons from "@/components/FloatingButtons";
-import Footer from "@/components/Footer";
 import { geistSans, geistMono } from "@/lib/fonts";
 
 const BASE_URL = "https://www.amalfoods.co.za";
@@ -163,10 +160,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         style={{ fontFamily: "var(--font-roboto), system-ui, sans-serif" }}
       >
         <CartProvider>
-          <Navbar />
           {children}
-          <FloatingButtons />
-          <Footer />
         </CartProvider>
       </body>
     </html>

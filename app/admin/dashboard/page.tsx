@@ -31,6 +31,7 @@ import {
   Cell,
 } from "recharts";
 import CustomerAnalytics from "@/components/CustomerAnalytics";
+import CollectionSchedules from "@/components/CollectionSchedules";
 import DashboardShell from "@/components/dashboard/DashboardShell";
 
 export default function AdminDashboard() {
@@ -606,6 +607,9 @@ export default function AdminDashboard() {
       <div ref={analyticsRef} id="analytics">
         <CustomerAnalytics />
       </div>
+
+      {/* ── Collection Schedules ── */}
+      <CollectionSchedules />
 
       {/* ── Staff Management ── */}
       <div ref={staffRef} id="staff" className="mt-10">
