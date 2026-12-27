@@ -3,9 +3,10 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import { useRouter } from "next/navigation";
+import * as XLSX from "xlsx";
 import DashboardShell from "@/components/dashboard/DashboardShell";
 import {
-  Search, MapPin, Download, Trash2, Clock, CalendarDays, CheckCircle2, Mail,
+  Search, Download, Trash2, Clock, CalendarDays, CheckCircle2, Mail, Phone, User,
 } from "lucide-react";
 import NotificationsPanel from "@/components/dashboard/NotificationsPanel";
 
@@ -52,15 +53,6 @@ function fmtDateTime(iso: string) {
   });
 }
 
-function LocationBadge({ loc }: { loc: string }) {
-  return (
-    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-white/[0.06] text-white/50 border border-white/[0.08] whitespace-nowrap">
-      <MapPin size={9} />
-      {LOCATION_LABELS[loc] ?? loc}
-    </span>
-  );
-}
-
 export default function ManagerCollectionsPage() {
   const router = useRouter();
   const [user, setUser]               = useState<any>(null);
@@ -75,6 +67,7 @@ export default function ManagerCollectionsPage() {
   const [orderStatusMap, setOrderStatusMap] = useState<Record<string, string>>({});
   const [orderEmailMap, setOrderEmailMap]   = useState<Record<string, string>>({});
   const [orderNameMap, setOrderNameMap]     = useState<Record<string, string>>({});
+  const [orderPhoneMap, setOrderPhoneMap]   = useState<Record<string, string>>({});
   const [notifiedReadySet, setNotifiedReadySet] = useState<Set<string>>(new Set());
   const [notifyingReady, setNotifyingReady] = useState<Record<string, boolean>>({});
 
@@ -95,7 +88,7 @@ export default function ManagerCollectionsPage() {
       const [orderData, notifiedData] = await Promise.all([
         supabase
           .from("orders")
-          .select("order_number, status, email, customer_name")
+          .select("order_number, status, email, customer_name, cell_number, phone_number")
           .in("order_number", orderNumbers),
         supabase
           .from("notification_sends")
@@ -107,14 +100,18 @@ export default function ManagerCollectionsPage() {
         const statusMap: Record<string, string> = {};
         const emailMap: Record<string, string> = {};
         const nameMap: Record<string, string> = {};
+        const phoneMap: Record<string, string> = {};
         orderData.data.forEach((o: any) => {
           statusMap[o.order_number] = o.status;
           if (o.email) emailMap[o.order_number] = o.email;
           if (o.customer_name) nameMap[o.order_number] = o.customer_name;
+          const phone = o.cell_number || o.phone_number;
+          if (phone) phoneMap[o.order_number] = phone;
         });
         setOrderStatusMap(statusMap);
         setOrderEmailMap(emailMap);
         setOrderNameMap(nameMap);
+        setOrderPhoneMap(phoneMap);
       }
       if (notifiedData.data) {
         setNotifiedReadySet(new Set(notifiedData.data.map((r: any) => r.order_number)));
@@ -149,25 +146,36 @@ export default function ManagerCollectionsPage() {
   useEffect(() => { if (page > totalPages) setPage(totalPages); }, [page, totalPages]);
   const paginated = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
-  const exportCSV = () => {
-    const headers = ["Order Number", "Location", "Collection Date", "Time Slot", "Booked At"];
-    const rows = filtered.map(s => [
-      s.order_number,
-      LOCATION_LABELS[s.location] ?? s.location,
-      s.collection_date,
-      s.time_slot || "Around 9:00am",
-      new Date(s.created_at).toLocaleString("en-ZA"),
-    ]);
-    const csv = [headers, ...rows]
-      .map(r => r.map(c => `"${c}"`).join(","))
-      .join("\n");
-    const blob = new Blob([csv], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `collections-${locationFilter}-${dateFilter || today}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+  // Export Excel — one sheet per location, same columns as the on-screen list.
+  const exportExcel = () => {
+    const wb = XLSX.utils.book_new();
+
+    ALL_LOCATIONS.forEach(loc => {
+      const rows = schedules
+        .filter(s => s.location === loc)
+        .sort((a, b) =>
+          a.collection_date.localeCompare(b.collection_date) ||
+          (a.time_slot ?? "").localeCompare(b.time_slot ?? "") ||
+          a.created_at.localeCompare(b.created_at)
+        )
+        .map((s, i) => ({
+          "#":              i + 1,
+          "Order Number":   s.order_number,
+          "Customer Name":  orderNameMap[s.order_number] || "",
+          "Phone":          orderPhoneMap[s.order_number] || "",
+          "Date":           s.collection_date,
+          "Time Slot":      s.time_slot || "Around 9:00am",
+          "Booked At":      new Date(s.created_at).toLocaleString("en-ZA"),
+        }));
+
+      const ws = rows.length > 0
+        ? XLSX.utils.json_to_sheet(rows)
+        : XLSX.utils.aoa_to_sheet([["No bookings yet"]]);
+
+      XLSX.utils.book_append_sheet(wb, ws, LOCATION_LABELS[loc] ?? loc);
+    });
+
+    XLSX.writeFile(wb, `collections-${today}.xlsx`);
   };
 
   const handleDelete = async () => {
@@ -232,10 +240,10 @@ export default function ManagerCollectionsPage() {
       onRefresh={loadSchedules}
       topBarActions={
         <button
-          onClick={exportCSV}
+          onClick={exportExcel}
           className="flex items-center gap-2 h-8 px-4 border border-white/[0.1] text-white/60 hover:text-white hover:border-white/[0.2] text-[12px] rounded-[8px] transition cursor-pointer active:scale-[0.97]"
         >
-          <Download size={12} /> Export CSV
+          <Download size={12} /> Export Excel
         </button>
       }
     >
@@ -367,11 +375,11 @@ export default function ManagerCollectionsPage() {
         <table className="w-full border-collapse">
           <thead>
             <tr className="border-b border-white/[0.07] bg-[#111111]">
-              {["#", "Order Number", "Location", "Date", "Time Slot", "Booked At", ""].map((h, i) => (
+              {["#", "Order Number", "Customer Name", "Phone", "Date", "Time Slot", "Booked At", ""].map((h, i) => (
                 <th
                   key={i}
                   className={`px-4 py-3 text-[10px] uppercase tracking-[0.1em] text-white/30 font-medium ${
-                    i === 0 ? "text-center w-10" : i === 6 ? "text-center w-10" : "text-left"
+                    i === 0 ? "text-center w-10" : i === 7 ? "text-center w-10" : "text-left"
                   }`}
                   style={{ fontFamily: "var(--font-heading)" }}
                 >
@@ -391,8 +399,11 @@ export default function ManagerCollectionsPage() {
                     {s.order_number}
                   </span>
                 </td>
-                <td className="px-4 py-3.5">
-                  <LocationBadge loc={s.location} />
+                <td className="px-4 py-3.5 text-[12px] text-white/70 whitespace-nowrap">
+                  {orderNameMap[s.order_number] || <span className="text-white/20">—</span>}
+                </td>
+                <td className="px-4 py-3.5 text-[12px] text-white/60 whitespace-nowrap tabular-nums">
+                  {orderPhoneMap[s.order_number] || <span className="text-white/20">—</span>}
                 </td>
                 <td className="px-4 py-3.5 text-[12px] text-white/60 whitespace-nowrap">
                   {fmtDate(s.collection_date)}
@@ -478,11 +489,18 @@ export default function ManagerCollectionsPage() {
         {!loading && paginated.map(s => (
           <div key={s.id} className="bg-[#111111] border border-white/[0.07] rounded-[12px] overflow-hidden">
             <div className="px-4 pt-4 pb-3">
-              <div className="flex items-start justify-between gap-2 mb-2">
-                <span className="font-bold text-[15px] text-white leading-snug" style={{ fontFamily: "var(--font-heading)" }}>
-                  {s.order_number}
+              <span className="block font-bold text-[15px] text-white leading-snug mb-2" style={{ fontFamily: "var(--font-heading)" }}>
+                {s.order_number}
+              </span>
+              <div className="flex flex-col gap-1 mb-3 text-[12px] text-white/55">
+                <span className="flex items-center gap-1.5 whitespace-nowrap">
+                  <User size={10} className="text-white/30" />
+                  {orderNameMap[s.order_number] || <span className="text-white/25">No name</span>}
                 </span>
-                <LocationBadge loc={s.location} />
+                <span className="flex items-center gap-1.5 whitespace-nowrap tabular-nums">
+                  <Phone size={10} className="text-white/30" />
+                  {orderPhoneMap[s.order_number] || <span className="text-white/25">No phone</span>}
+                </span>
               </div>
               <div className="flex items-center gap-4 text-[12px] text-white/45">
                 <span className="whitespace-nowrap">{fmtDate(s.collection_date)}</span>
