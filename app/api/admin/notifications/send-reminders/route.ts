@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { sendBrevoEmail } from "@/lib/brevo";
 import { buildCollectionReminder } from "@/lib/notificationTemplates";
+import { pickRandomGalleryImage } from "@/lib/galleryImages";
 
 export const maxDuration = 60;
 
@@ -96,6 +97,7 @@ export async function POST(req: NextRequest) {
           htmlContent: buildCollectionReminder({
             customerName: r.customer_name || "Valued Customer",
             baseUrl: BASE_URL,
+            heroImage: pickRandomGalleryImage(BASE_URL),
           }),
         })
       )

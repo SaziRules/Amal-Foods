@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { sendBrevoEmail } from "@/lib/brevo";
 import { buildOrderReady } from "@/lib/notificationTemplates";
+import { pickRandomGalleryImage } from "@/lib/galleryImages";
 
 const DAILY_LIMIT = 300;
 const SUBJECT = "Your Amal Foods order is ready for collection";
@@ -59,6 +60,7 @@ export async function POST(req: NextRequest) {
         orderNumber: order_number,
         location,
         baseUrl: BASE_URL,
+        heroImage: pickRandomGalleryImage(BASE_URL),
       }),
     });
   } catch (err: any) {

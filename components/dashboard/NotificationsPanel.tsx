@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Send, Clock, CheckCircle2, Bell, RefreshCw, X, Eye, Monitor, Smartphone } from "lucide-react";
 import { buildCollectionReminder, buildOrderReady } from "@/lib/notificationTemplates";
+import { pickRandomGalleryImage } from "@/lib/galleryImages";
 
 const PREVIEW_BASE_URL = "https://www.amalfoods.co.za";
 const REMINDER_SUBJECT = "Your Amal Foods collection slot is ready to book";
@@ -51,10 +52,11 @@ export default function NotificationsPanel() {
 
   useEffect(() => {
     if (!previewOpen || !iframeRef.current) return;
+    const heroImage = pickRandomGalleryImage(PREVIEW_BASE_URL);
     const html =
       previewType === "reminder"
-        ? buildCollectionReminder({ customerName: "Thabo Nkosi", baseUrl: PREVIEW_BASE_URL })
-        : buildOrderReady({ customerName: "Thabo Nkosi", orderNumber: "ORD-10042", location: "durban", baseUrl: PREVIEW_BASE_URL });
+        ? buildCollectionReminder({ customerName: "Thabo Nkosi", baseUrl: PREVIEW_BASE_URL, heroImage })
+        : buildOrderReady({ customerName: "Thabo Nkosi", orderNumber: "ORD-10042", location: "durban", baseUrl: PREVIEW_BASE_URL, heroImage });
     const frame = iframeRef.current;
     const doc = frame.contentDocument || frame.contentWindow?.document;
     if (!doc) return;

@@ -10,11 +10,14 @@ const LOCATION_DISPLAY: Record<string, string> = {
 export function buildCollectionReminder({
   customerName,
   baseUrl,
+  heroImage,
 }: {
   customerName: string;
   baseUrl: string;
+  heroImage?: string;
 }): string {
   const name = esc(customerName);
+  const hero = heroImage ?? `${baseUrl}/images/gallery/P64A3074.JPG`;
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -38,6 +41,9 @@ body { background: #0a0a0a; font-family: 'Montserrat', Arial, sans-serif; -webki
   <div style="background:#B80013;padding:11px 32px;text-align:center;">
     <p style="color:#fff;font-size:11px;font-weight:700;letter-spacing:0.16em;text-transform:uppercase;margin:0;">Collection Slots Now Open</p>
   </div>
+
+  <!-- HERO IMAGE -->
+  <img src="${hero}" alt="" style="display:block;width:100%;height:280px;object-fit:cover;"/>
 
   <!-- CONTENT -->
   <div style="padding:44px 36px 36px;">
@@ -64,15 +70,18 @@ export function buildOrderReady({
   orderNumber,
   location,
   baseUrl,
+  heroImage,
 }: {
   customerName: string;
   orderNumber: string;
   location: string;
   baseUrl: string;
+  heroImage?: string;
 }): string {
   const name = esc(customerName);
   const order = esc(orderNumber);
   const branch = esc(LOCATION_DISPLAY[location] ?? location);
+  const hero = heroImage ?? `${baseUrl}/images/gallery/P64A3148.JPG`;
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -96,6 +105,9 @@ body { background: #0a0a0a; font-family: 'Montserrat', Arial, sans-serif; -webki
   <div style="background:#166534;padding:11px 32px;text-align:center;">
     <p style="color:#fff;font-size:11px;font-weight:700;letter-spacing:0.16em;text-transform:uppercase;margin:0;">Order Ready for Collection</p>
   </div>
+
+  <!-- HERO IMAGE -->
+  <img src="${hero}" alt="" style="display:block;width:100%;height:280px;object-fit:cover;"/>
 
   <!-- CONTENT -->
   <div style="padding:44px 36px 36px;">
