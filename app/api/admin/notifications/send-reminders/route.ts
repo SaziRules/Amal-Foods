@@ -38,7 +38,7 @@ export async function POST(req: NextRequest) {
   /* Build eligible list: all distinct order emails not yet reminded */
   const [ordersRes, remindedRes] = await Promise.all([
     supabaseAdmin.from("orders").select("email, customer_name").not("email", "is", null).neq("email", ""),
-    supabaseAdmin.from("notification_sends").select("email").eq("type", "reminder"),
+    supabaseAdmin.from("notification_sends").select("email").eq("type", "reminder").eq("status", "sent"),
   ]);
 
   const remindedSet = new Set((remindedRes.data ?? []).map((r: any) => r.email.toLowerCase()));

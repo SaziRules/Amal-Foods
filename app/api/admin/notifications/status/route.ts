@@ -45,7 +45,8 @@ export async function GET() {
     supabaseAdmin
       .from("notification_sends")
       .select("email")
-      .eq("type", "reminder"),
+      .eq("type", "reminder")
+      .eq("status", "sent"),
   ]);
 
   const remindedSet = new Set((remindedRes.data ?? []).map((r: any) => r.email.toLowerCase()));
