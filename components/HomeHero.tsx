@@ -105,38 +105,45 @@ export default function HomeHero() {
 
   return (
     <section className="relative h-dvh md:h-screen overflow-hidden bg-[#0b0b0b] text-white flex flex-col">
+      <style>{`
+        @media (max-width: 1535px) {
+          [data-hero-panel-2] {
+            transform: rotateY(7deg) translateY(0) !important;
+          }
+        }
+      `}</style>
       {/* Content + visual layer — takes all available space above the ticker */}
       <div className="flex-1 min-h-0 flex flex-col md:flex-row relative overflow-hidden">
       {/* LEFT CONTENT */}
-      <div className="flex-1 flex flex-col justify-end md:justify-center pt-32 pb-20 md:py-0 relative z-10">
+      <div className="flex-1 flex flex-col justify-end md:justify-center pt-32 pb-20 md:pt-24 md:pb-4 2xl:py-0 relative z-10">
         <motion.div
           initial={{ opacity: 0, x: -50 }}
           animate={{ opacity: 1, x: 0 }}
           transition={{ duration: 1 }}
-          className="w-full max-w-[900px] pt-10"
+          className="w-full max-w-[900px] pt-10 md:pt-0 2xl:pt-10"
         >
           {phase === 'closed' ? (
             /* ── SEASON CLOSED: collection scheduling messaging ── */
             <>
-              <div className="px-6 sm:px-12 lg:px-24 xl:px-32">
-                <div className="flex items-center gap-3 mb-6">
+              <div className="px-6 sm:px-12 lg:px-10 xl:px-14 2xl:px-24">
+                <div className="flex items-center gap-3 mb-4 2xl:mb-6">
                   <span className="w-6 h-px bg-[#B80013]" />
                   <p className="text-[#B80013] text-xs uppercase tracking-[0.4em] font-bold">
                     Collection Open · January 2027
                   </p>
                 </div>
                 <h1
-                  className="uppercase font-extrabold leading-[1.0] text-[2.6rem] sm:text-[3.5rem] md:text-[3.2rem] lg:text-[4.2rem] xl:text-[4.5rem] 2xl:text-[5rem]"
+                  className="uppercase font-extrabold leading-[1.0] text-[2.6rem] sm:text-[3.5rem] md:text-[2.8rem] lg:text-[3.4rem] xl:text-[3.9rem] 2xl:text-[5rem]"
                   style={{ fontFamily: 'var(--font-roboto-condensed)', letterSpacing: '1px' }}
                 >
-                  Orders Ready.
-                  <span className="block text-[#B80013]">Schedule Now.</span>
+                  <span className="block whitespace-nowrap">Orders Ready.</span>
+                  <span className="block whitespace-nowrap text-[#B80013]">Schedule Now.</span>
                 </h1>
-                <p className="mt-6 border-l border-[#B80013]/35 pl-4 text-white/65 text-[0.95rem] md:text-[1rem] leading-relaxed max-w-md">
+                <p className="mt-4 2xl:mt-6 border-l border-[#B80013]/35 pl-4 text-white/65 text-[0.9rem] md:text-[0.95rem] 2xl:text-[1rem] leading-relaxed max-w-xl">
                   Ordering is closed for this season. Book your collection slot now and choose a date and time that works for you.
                 </p>
 
-                <p className="text-white/35 text-[10px] uppercase tracking-[0.3em] font-bold mt-8 mb-3">
+                <p className="text-white/35 text-[10px] uppercase tracking-[0.3em] font-bold mt-5 2xl:mt-8 mb-3">
                   Next season opens in
                 </p>
                 <div className="flex items-stretch gap-2">
@@ -148,10 +155,10 @@ export default function HomeHero() {
                   ].map((u, i) => (
                     <div
                       key={i}
-                      className="flex flex-col items-center justify-center gap-1 px-4 py-3 rounded-2xl border border-white/10 bg-black/40 backdrop-blur-sm min-w-[60px] sm:min-w-[72px]"
+                      className="flex flex-col items-center justify-center gap-1 px-3 py-2 2xl:px-4 2xl:py-3 rounded-2xl border border-white/10 bg-black/40 backdrop-blur-sm min-w-[60px] sm:min-w-[72px]"
                     >
                       <div
-                        className="text-3xl sm:text-4xl font-extrabold text-white leading-none tabular-nums"
+                        className="text-2xl sm:text-3xl 2xl:text-4xl font-extrabold text-white leading-none tabular-nums"
                         style={{ fontFamily: 'var(--font-roboto-condensed)' }}
                       >
                         {String(u.value).padStart(2, '0')}
@@ -163,11 +170,11 @@ export default function HomeHero() {
                   ))}
                 </div>
               </div>
-              <div className="mt-8 flex flex-col gap-3 px-6 sm:px-12 lg:px-24 xl:px-32 md:flex-row md:flex-wrap md:gap-4">
-                <a href="/schedule" className="block w-full md:w-auto text-center px-10 py-3.5 bg-[#B80013] text-white rounded-full font-bold uppercase text-sm tracking-wide hover:bg-[#a20010] transition-all duration-200">
+              <div className="mt-5 2xl:mt-8 flex flex-col gap-3 px-6 sm:px-12 lg:px-10 xl:px-14 2xl:px-24 md:flex-row md:gap-3 2xl:md:gap-4">
+                <a href="/schedule" className="block w-full md:w-auto text-center px-6 lg:px-7 2xl:px-10 py-3 2xl:py-3.5 bg-[#B80013] text-white rounded-full font-bold uppercase text-sm tracking-wide hover:bg-[#a20010] transition-all duration-200 whitespace-nowrap">
                   Schedule Collection
                 </a>
-                <a href="/customer/dashboard" className="block w-full md:w-auto text-center px-10 py-3.5 border border-white/25 text-white/80 rounded-full font-bold uppercase text-sm tracking-wide hover:border-white/60 hover:text-white transition-all duration-200">
+                <a href="/customer/dashboard" className="block w-full md:w-auto text-center px-6 lg:px-7 2xl:px-10 py-3 2xl:py-3.5 border border-white/25 text-white/80 rounded-full font-bold uppercase text-sm tracking-wide hover:border-white/60 hover:text-white transition-all duration-200 whitespace-nowrap">
                   Track Orders
                 </a>
               </div>
@@ -175,8 +182,8 @@ export default function HomeHero() {
           ) : (
             /* ── PRE-LAUNCH & ORDERS OPEN: countdown messaging ── */
             <>
-              <div className="px-6 sm:px-12 lg:px-24 xl:px-32">
-                <div className="flex items-center gap-3 mb-6">
+              <div className="px-6 sm:px-12 lg:px-10 xl:px-14 2xl:px-24">
+                <div className="flex items-center gap-3 mb-4 2xl:mb-6">
                   <span className="w-6 h-px bg-[#B80013]" />
                   <p className="text-[#B80013] text-xs uppercase tracking-[0.4em] font-bold">
                     {phase === 'open' ? 'Orders Close · 15 November 2026' : 'Orders Opening · 1 October 2026'}
@@ -184,7 +191,7 @@ export default function HomeHero() {
                 </div>
 
                 <h1
-                  className="uppercase font-extrabold leading-[1.0] text-[2.6rem] sm:text-[3.5rem] md:text-[3.2rem] lg:text-[4.2rem] xl:text-[4.5rem] 2xl:text-[5rem]"
+                  className="uppercase font-extrabold leading-[1.0] text-[2.6rem] sm:text-[3.5rem] md:text-[2.8rem] lg:text-[3.4rem] xl:text-[3.9rem] 2xl:text-[5rem]"
                   style={{ fontFamily: 'var(--font-roboto-condensed)', letterSpacing: '1px' }}
                 >
                   {phase === 'open' ? (
@@ -203,7 +210,7 @@ export default function HomeHero() {
                 </h1>
 
                 {/* Countdown */}
-                <p className="text-white/35 text-[10px] uppercase tracking-[0.3em] font-bold mt-8 mb-3">
+                <p className="text-white/35 text-[10px] uppercase tracking-[0.3em] font-bold mt-5 2xl:mt-8 mb-3">
                   {phase === 'open' ? 'Orders close in' : 'Orders open in'}
                 </p>
                 <div className="flex items-stretch gap-2">
@@ -215,10 +222,10 @@ export default function HomeHero() {
                   ].map((u, i) => (
                     <div
                       key={i}
-                      className="flex flex-col items-center justify-center gap-1 px-4 py-3 rounded-2xl border border-white/10 bg-black/40 backdrop-blur-sm min-w-[60px] sm:min-w-[72px]"
+                      className="flex flex-col items-center justify-center gap-1 px-3 py-2 2xl:px-4 2xl:py-3 rounded-2xl border border-white/10 bg-black/40 backdrop-blur-sm min-w-[60px] sm:min-w-[72px]"
                     >
                       <div
-                        className="text-3xl sm:text-4xl font-extrabold text-white leading-none tabular-nums"
+                        className="text-2xl sm:text-3xl 2xl:text-4xl font-extrabold text-white leading-none tabular-nums"
                         style={{ fontFamily: 'var(--font-roboto-condensed)' }}
                       >
                         {String(u.value).padStart(2, '0')}
@@ -231,11 +238,11 @@ export default function HomeHero() {
                 </div>
               </div>
 
-              <div className="mt-8 flex flex-col gap-3 px-6 sm:px-12 lg:px-24 xl:px-32 md:flex-row md:flex-wrap md:gap-4">
-                <a href="/products" className="block w-full md:w-auto text-center px-10 py-3.5 bg-[#B80013] text-white rounded-full font-bold uppercase text-sm tracking-wide hover:bg-[#a20010] transition-all duration-200">
+              <div className="mt-5 2xl:mt-8 flex flex-col gap-3 px-6 sm:px-12 lg:px-10 xl:px-14 2xl:px-24 md:flex-row md:gap-3 2xl:md:gap-4">
+                <a href="/products" className="block w-full md:w-auto text-center px-6 lg:px-7 2xl:px-10 py-3 2xl:py-3.5 bg-[#B80013] text-white rounded-full font-bold uppercase text-sm tracking-wide hover:bg-[#a20010] transition-all duration-200 whitespace-nowrap">
                   {phase === 'open' ? 'Order Now' : 'Explore Range'}
                 </a>
-                <a href="/about" className="block w-full md:w-auto text-center px-10 py-3.5 border border-white/25 text-white/90 rounded-full font-bold uppercase text-sm tracking-wide hover:border-white/60 hover:text-white transition-all duration-200">
+                <a href="/about" className="block w-full md:w-auto text-center px-6 lg:px-7 2xl:px-10 py-3 2xl:py-3.5 border border-white/25 text-white/90 rounded-full font-bold uppercase text-sm tracking-wide hover:border-white/60 hover:text-white transition-all duration-200 whitespace-nowrap">
                   Our Story
                 </a>
               </div>
@@ -246,7 +253,7 @@ export default function HomeHero() {
 
       {/* RIGHT VISUAL COLLAGE */}
       <div
-        className="hidden md:flex flex-[1.25] gap-3 h-full p-4 overflow-hidden"
+        className="hidden md:flex flex-[1.25] gap-3 h-full p-4 pr-1 2xl:pr-4 overflow-hidden"
         style={{ perspective: '2000px' }}
       >
         {/* PANEL 1 — angled left */}
@@ -284,8 +291,9 @@ export default function HomeHero() {
           </div>
         </motion.div>
 
-        {/* PANEL 2 — angled right, offset down */}
+        {/* PANEL 2 — angled right, staggered down */}
         <motion.div
+          data-hero-panel-2
           className="flex-1 flex flex-col gap-3"
           style={{
             transform: 'rotateY(7deg) translateY(14%)',
@@ -296,7 +304,7 @@ export default function HomeHero() {
           animate={{ opacity: 1, x: 0 }}
           transition={{ duration: 0.9, delay: 0.25 }}
         >
-          <div className="relative flex-[3] rounded-2xl overflow-hidden">
+          <div className="hidden 2xl:block relative 2xl:flex-[3] rounded-2xl overflow-hidden">
             <KenBurns duration={15} dx={-10} delay={2}>
               <Image src="/images/brand/three.JPG" alt="Amal Foods handcrafted spring rolls" fill sizes="25vw" className="object-cover" />
             </KenBurns>
