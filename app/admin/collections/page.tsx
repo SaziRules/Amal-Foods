@@ -6,18 +6,20 @@ import { useRouter } from "next/navigation";
 import * as XLSX from "xlsx";
 import DashboardShell from "@/components/dashboard/DashboardShell";
 import {
-  Search, Download, Trash2, Clock, CalendarDays, CheckCircle2, Mail, Phone, User,
+  Search, Download, Trash2, Clock, CalendarDays, CheckCircle2, Mail, Phone, User, Pencil, X, Loader2, Check,
 } from "lucide-react";
 import NotificationsPanel from "@/components/dashboard/NotificationsPanel";
 
 const LOCATION_LABELS: Record<string, string> = {
+  all: "All",
   durban: "Durban",
   pmb: "PMB",
   tongaat: "Tongaat",
   stanger: "Stanger",
 };
 const LOCATION_LIMITS: Record<string, number> = { durban: 50, pmb: 55 };
-const ALL_LOCATIONS = ["durban", "pmb", "tongaat", "stanger"];
+const REAL_LOCATIONS = ["durban", "pmb", "tongaat", "stanger"];
+const ALL_LOCATIONS = [...REAL_LOCATIONS, "all"];
 const PAGE_SIZE = 20;
 
 function fmtDate(iso: string) {
@@ -44,6 +46,33 @@ function getLocationDates(loc: string): string[] {
     return dates;
   }
   if (loc === "pmb") return ["2027-01-16", "2027-01-23"];
+  if (loc === "all") {
+    const union = new Set<string>([...getLocationDates("durban"), ...getLocationDates("pmb")]);
+    return Array.from(union).sort();
+  }
+  return [];
+}
+
+/** Generates every calendar day Jan 1 - Feb 28 2027 so the edit flow can pick any date. */
+function getAllCalendarDates(): Date[] {
+  const dates: Date[] = [];
+  const start = new Date(2027, 0, 1);
+  const end   = new Date(2027, 1, 28);
+  for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+    dates.push(new Date(d));
+  }
+  return dates;
+}
+
+function getTimeSlotsForEdit(location: string, iso: string): string[] {
+  const [y, m, d] = iso.split("-").map(Number);
+  const date = new Date(y, m - 1, d);
+  if (location === "durban") {
+    return date.getDay() === 6
+      ? ["9:00am - 12:00pm", "12:00pm - 1:30pm"]
+      : ["9:00am - 12:00pm", "12:00pm - 2:00pm", "2:00pm - 4:15pm"];
+  }
+  if (location === "pmb") return ["Around 9:00am"];
   return [];
 }
 
@@ -59,11 +88,17 @@ export default function CollectionsPage() {
   const [schedules, setSchedules]     = useState<any[]>([]);
   const [loading, setLoading]         = useState(true);
   const [search, setSearch]           = useState("");
+  const [searchAllDates, setSearchAllDates] = useState(false);
   const [locationFilter, setLocationFilter] = useState("durban");
   const [dateFilter, setDateFilter]   = useState<string>(() => getLocationDates("durban")[0] ?? "");
   const [page, setPage]               = useState(1);
   const [deleteTarget, setDeleteTarget] = useState<any>(null);
   const [deleting, setDeleting]       = useState(false);
+  const [editTarget, setEditTarget]   = useState<any>(null);
+  const [editDate, setEditDate]       = useState<string>("");
+  const [editSlot, setEditSlot]       = useState<string | null>(null);
+  const [editSaving, setEditSaving]   = useState(false);
+  const [editError, setEditError]     = useState<string | null>(null);
   const [orderStatusMap, setOrderStatusMap] = useState<Record<string, string>>({});
   const [orderEmailMap, setOrderEmailMap]   = useState<Record<string, string>>({});
   const [orderNameMap, setOrderNameMap]     = useState<Record<string, string>>({});
@@ -130,20 +165,25 @@ export default function CollectionsPage() {
   }, [router]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const locationCounts = ALL_LOCATIONS.reduce<Record<string, number>>((acc, loc) => {
-    acc[loc] = schedules.filter(s => s.location === loc).length;
+    acc[loc] = loc === "all"
+      ? schedules.length
+      : schedules.filter(s => s.location === loc).length;
     return acc;
   }, {});
 
   const currentDates = getLocationDates(locationFilter);
 
-  // List is always scoped to the selected location + selected date.
+  // List is always scoped to the selected location + selected date — unless
+  // "search all dates" is on with a non-empty query.
   const filtered = schedules.filter(s => {
     const mq = !search || s.order_number.toLowerCase().includes(search.toLowerCase());
+    if (search && searchAllDates) return mq;
+    if (locationFilter === "all") return mq;
     return mq && s.location === locationFilter && s.collection_date === dateFilter;
   });
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  useEffect(() => { setPage(1); }, [search, locationFilter, dateFilter]);
+  useEffect(() => { setPage(1); }, [search, locationFilter, dateFilter, searchAllDates]);
   useEffect(() => { if (page > totalPages) setPage(totalPages); }, [page, totalPages]);
   const paginated = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
@@ -178,6 +218,42 @@ export default function CollectionsPage() {
 
     XLSX.writeFile(wb, `collections-${today}.xlsx`);
   };
+
+  function openEdit(s: any) {
+    setEditTarget(s);
+    setEditDate(s.collection_date);
+    setEditSlot(s.time_slot ?? null);
+    setEditError(null);
+  }
+
+  async function handleSaveEdit() {
+    if (!editTarget || !editDate) return;
+    const slotsNeeded = getTimeSlotsForEdit(editTarget.location, editDate).length > 0;
+    if (slotsNeeded && !editSlot) {
+      setEditError("Pick a time slot.");
+      return;
+    }
+    setEditSaving(true);
+    setEditError(null);
+    try {
+      const res = await fetch(`/api/admin/collections/${editTarget.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ collection_date: editDate, time_slot: slotsNeeded ? editSlot : null }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setEditError(data.error || "Failed to update booking.");
+        return;
+      }
+      setSchedules(prev => prev.map(s => s.id === editTarget.id ? { ...s, collection_date: editDate, time_slot: slotsNeeded ? editSlot : null } : s));
+      setEditTarget(null);
+    } catch {
+      setEditError("Network error. Try again.");
+    } finally {
+      setEditSaving(false);
+    }
+  }
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
@@ -248,6 +324,9 @@ export default function CollectionsPage() {
         </button>
       }
     >
+      {/* Notifications panel — insights at the top */}
+      <NotificationsPanel />
+
       {/* Location tabs */}
       <div className="flex items-center border-b border-white/[0.07] mb-6 overflow-x-auto [&::-webkit-scrollbar]:hidden">
         {ALL_LOCATIONS.map(loc => {
@@ -278,8 +357,8 @@ export default function CollectionsPage() {
         })}
       </div>
 
-      {/* Calendar grid for the selected location */}
-      {currentDates.length > 0 ? (
+      {/* Calendar grid for the selected location — hidden in "All" mode (listing only) */}
+      {locationFilter === "all" ? null : currentDates.length > 0 ? (
         <div className="mb-8">
           <div className="flex items-center justify-between mb-3">
             <p className="text-[10px] uppercase tracking-[0.12em] text-white/35 font-medium" style={{ fontFamily: "var(--font-heading)" }}>
@@ -291,8 +370,13 @@ export default function CollectionsPage() {
           </div>
           <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-9 gap-2">
             {currentDates.map(iso => {
-              const count = schedules.filter(s => s.location === locationFilter && s.collection_date === iso).length;
-              const limit = LOCATION_LIMITS[locationFilter] ?? 0;
+              const count = locationFilter === "all"
+                ? schedules.filter(s => s.collection_date === iso).length
+                : schedules.filter(s => s.location === locationFilter && s.collection_date === iso).length;
+              const limit = locationFilter === "all"
+                ? REAL_LOCATIONS.reduce((sum, loc) =>
+                    sum + (getLocationDates(loc).includes(iso) ? (LOCATION_LIMITS[loc] ?? 0) : 0), 0)
+                : (LOCATION_LIMITS[locationFilter] ?? 0);
               const pct = limit > 0 ? Math.round((count / limit) * 100) : 0;
               const selected = dateFilter === iso;
               const isToday = iso === today;
@@ -352,22 +436,47 @@ export default function CollectionsPage() {
         </div>
       )}
 
-      {/* Notifications panel */}
-      <NotificationsPanel />
-
-      {/* Search (scoped to the selected location + date) */}
-      {currentDates.length > 0 && (
-        <div className="mt-10 mb-6">
+      {/* Search */}
+      {(locationFilter === "all" || currentDates.length > 0) && (
+        <div className={`mb-6 ${locationFilter === "all" ? "mt-2" : "mt-10"}`}>
           <div className="relative">
             <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-white/30" />
             <input
               type="text"
-              placeholder={`Search order number on ${fmtDate(dateFilter)}…`}
+              placeholder={
+                locationFilter === "all"
+                  ? "Search order number across every booking…"
+                  : searchAllDates
+                  ? "Search order number across all dates & locations…"
+                  : `Search order number on ${fmtDate(dateFilter)}…`
+              }
               value={search}
               onChange={e => setSearch(e.target.value)}
-              className="w-full h-9 bg-white/[0.04] border border-white/[0.07] focus:border-[#B80013] rounded-[8px] outline-none text-[13px] text-white/70 placeholder-white/25 pl-9 pr-3 transition-colors"
+              className={`w-full h-9 bg-white/[0.04] border border-white/[0.07] focus:border-[#B80013] rounded-[8px] outline-none text-[13px] text-white/70 placeholder-white/25 pl-9 transition-colors ${locationFilter === "all" ? "pr-3" : "pr-36"}`}
             />
+            {locationFilter !== "all" && (
+              <button
+                onClick={() => setSearchAllDates(v => !v)}
+                title={searchAllDates ? "Scope search to the selected date" : "Search across all dates"}
+                className={`absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5 h-6 px-2.5 rounded-full text-[10px] uppercase tracking-[0.1em] font-medium border transition cursor-pointer whitespace-nowrap ${
+                  searchAllDates
+                    ? "bg-[#B80013]/15 border-[#B80013]/40 text-[#B80013]"
+                    : "bg-white/[0.04] border-white/[0.08] text-white/40 hover:text-white/70 hover:border-white/[0.15]"
+                }`}
+                style={{ fontFamily: "var(--font-heading)" }}
+              >
+                <span className={`w-1.5 h-1.5 rounded-full ${searchAllDates ? "bg-[#B80013]" : "bg-white/20"}`} />
+                All Dates
+              </button>
+            )}
           </div>
+          {(locationFilter === "all" || (search && searchAllDates)) && (
+            <p className="text-[10px] text-white/30 mt-2 uppercase tracking-[0.12em]" style={{ fontFamily: "var(--font-heading)" }}>
+              {locationFilter === "all"
+                ? `Showing ${filtered.length.toLocaleString()} booking${filtered.length === 1 ? "" : "s"} across every location & date`
+                : `Showing matches across all locations & dates — ${filtered.length} result${filtered.length === 1 ? "" : "s"}`}
+            </p>
+          )}
         </div>
       )}
 
@@ -455,7 +564,15 @@ export default function CollectionsPage() {
                       </button>
                     )}
                     <button
+                      onClick={() => openEdit(s)}
+                      title="Edit date & time slot"
+                      className="w-7 h-7 flex items-center justify-center rounded-[6px] text-white/20 hover:text-[#B80013] hover:bg-[#B80013]/[0.08] transition cursor-pointer shrink-0"
+                    >
+                      <Pencil size={13} />
+                    </button>
+                    <button
                       onClick={() => setDeleteTarget(s)}
+                      title="Cancel booking"
                       className="w-7 h-7 flex items-center justify-center rounded-[6px] text-white/20 hover:text-red-400 hover:bg-red-500/[0.08] transition cursor-pointer shrink-0"
                     >
                       <Trash2 size={13} />
@@ -553,8 +670,16 @@ export default function CollectionsPage() {
                   </button>
                 )}
                 <button
+                  onClick={() => openEdit(s)}
+                  className="p-1.5 text-white/25 hover:text-[#B80013] transition cursor-pointer"
+                  title="Edit date & time slot"
+                >
+                  <Pencil size={13} />
+                </button>
+                <button
                   onClick={() => setDeleteTarget(s)}
                   className="p-1.5 text-white/25 hover:text-red-400 transition cursor-pointer"
+                  title="Cancel booking"
                 >
                   <Trash2 size={13} />
                 </button>
@@ -663,6 +788,156 @@ export default function CollectionsPage() {
                 className="flex-1 h-10 bg-red-700 hover:bg-red-800 disabled:opacity-50 text-[13px] font-semibold text-white rounded-[8px] transition cursor-pointer"
               >
                 {deleting ? "Cancelling…" : "Cancel Booking"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Modal — change date & time slot */}
+      {editTarget && (
+        <div
+          className="fixed inset-0 z-[70] bg-black/70 flex items-end sm:items-center justify-center p-0 sm:p-6"
+          onClick={() => setEditTarget(null)}
+        >
+          <div
+            className="bg-[#111111] border border-white/[0.1] rounded-t-[20px] sm:rounded-[14px] w-full sm:max-w-3xl max-h-[90dvh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sm:hidden w-8 h-1 bg-white/20 rounded-full mx-auto mt-3 mb-2 shrink-0" />
+            <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-white/[0.07] shrink-0">
+              <div>
+                <p className="text-[11px] uppercase tracking-[0.12em] text-[#B80013]" style={{ fontFamily: "var(--font-heading)" }}>
+                  Edit Booking
+                </p>
+                <p className="text-[14px] font-semibold text-white mt-1" style={{ fontFamily: "var(--font-heading)" }}>
+                  {editTarget.order_number} — {LOCATION_LABELS[editTarget.location] ?? editTarget.location}
+                </p>
+              </div>
+              <button
+                onClick={() => setEditTarget(null)}
+                className="w-8 h-8 flex items-center justify-center rounded-[6px] text-white/40 hover:text-white hover:bg-white/[0.06] transition cursor-pointer"
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-5 space-y-6">
+              <div className="flex items-center gap-2 text-[12px] text-white/50">
+                <CalendarDays size={12} className="text-white/30" />
+                Currently: {fmtDate(editTarget.collection_date)}
+                {editTarget.time_slot ? ` · ${editTarget.time_slot}` : ""}
+              </div>
+
+              <div>
+                <p className="text-[10px] uppercase tracking-[0.2em] text-white/40 mb-3" style={{ fontFamily: "var(--font-heading)" }}>
+                  New Date
+                </p>
+                {(() => {
+                  const groups: { label: string; items: Date[] }[] = [];
+                  getAllCalendarDates().forEach((d) => {
+                    const label = d.toLocaleDateString("en-ZA", { month: "long", year: "numeric" });
+                    const grp = groups.find((g) => g.label === label);
+                    if (grp) grp.items.push(d); else groups.push({ label, items: [d] });
+                  });
+                  const limit = LOCATION_LIMITS[editTarget.location] ?? 0;
+                  return (
+                    <div className="space-y-5">
+                      {groups.map((group) => (
+                        <div key={group.label}>
+                          <p className="text-[10px] uppercase tracking-[0.25em] text-white/35 mb-2" style={{ fontFamily: "var(--font-heading)" }}>
+                            {group.label}
+                          </p>
+                          <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-7 gap-2">
+                            {group.items.map((d) => {
+                              const iso = toLocalISO(d);
+                              const count = schedules.filter(s => s.location === editTarget.location && s.collection_date === iso && s.id !== editTarget.id).length;
+                              const full = limit > 0 && count >= limit;
+                              const active = editDate === iso;
+                              const util = limit > 0 ? count / limit : 0;
+                              const bar = util >= 1 ? "bg-red-500/70" : util >= 0.7 ? "bg-amber-400/70" : "bg-green-500/60";
+                              return (
+                                <button
+                                  key={iso}
+                                  onClick={() => { setEditDate(iso); setEditSlot(null); setEditError(null); }}
+                                  className={`relative text-left p-2.5 rounded-[8px] border transition cursor-pointer
+                                    ${active ? "border-[#B80013] bg-[#B80013]/10"
+                                      : full ? "border-red-500/20 bg-red-500/[0.04] hover:border-red-500/40"
+                                             : "border-white/[0.07] bg-[#0a0a0a] hover:border-white/15"}`}
+                                >
+                                  <p className={`text-[9px] uppercase tracking-[0.15em] mb-0.5 ${active ? "text-[#B80013]" : "text-white/30"}`} style={{ fontFamily: "var(--font-heading)" }}>
+                                    {d.toLocaleDateString("en-ZA", { weekday: "short" })}
+                                  </p>
+                                  <p className={`text-[20px] font-bold leading-none ${active ? "text-white" : "text-white/85"}`} style={{ fontFamily: "var(--font-heading)" }}>
+                                    {d.getDate()}
+                                  </p>
+                                  <div className="mt-2 flex items-center justify-between">
+                                    <span className="text-[9px] tabular-nums text-white/40">
+                                      {limit > 0 ? `${count}/${limit}` : count > 0 ? `${count} booked` : "—"}
+                                    </span>
+                                    {full && <span className="text-[8px] text-red-400 uppercase tracking-wide">Full</span>}
+                                  </div>
+                                  {limit > 0 && (
+                                    <div className="mt-1 h-[2px] bg-white/[0.06] rounded-full overflow-hidden">
+                                      <div className={`h-full ${bar}`} style={{ width: `${Math.min(100, Math.round(util * 100))}%` }} />
+                                    </div>
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })()}
+              </div>
+
+              {editDate && getTimeSlotsForEdit(editTarget.location, editDate).length > 0 && (
+                <div>
+                  <p className="text-[10px] uppercase tracking-[0.2em] text-white/40 mb-3" style={{ fontFamily: "var(--font-heading)" }}>
+                    Time Slot
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {getTimeSlotsForEdit(editTarget.location, editDate).map((slot) => {
+                      const active = editSlot === slot;
+                      return (
+                        <button
+                          key={slot}
+                          onClick={() => setEditSlot(slot)}
+                          className={`flex items-center gap-2 h-10 px-4 rounded-full border text-[12px] transition cursor-pointer
+                            ${active ? "border-[#B80013] bg-[#B80013]/10 text-white" : "border-white/[0.1] text-white/60 hover:border-white/25 hover:text-white"}`}
+                        >
+                          <Clock size={12} /> {slot}
+                          {active && <Check size={12} className="text-[#B80013]" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {editError && (
+                <p className="text-[12px] text-red-400">{editError}</p>
+              )}
+            </div>
+
+            <div className="flex items-center gap-3 px-5 sm:px-6 py-4 border-t border-white/[0.07] shrink-0">
+              <button
+                onClick={() => setEditTarget(null)}
+                className="h-10 px-5 border border-white/[0.07] text-[12px] uppercase tracking-[0.1em] text-white/60 hover:text-white rounded-[8px] transition cursor-pointer"
+                style={{ fontFamily: "var(--font-heading)" }}
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleSaveEdit}
+                disabled={editSaving || !editDate}
+                className="ml-auto h-10 px-6 bg-[#B80013] hover:bg-[#a30011] disabled:opacity-40 disabled:cursor-not-allowed text-[12px] uppercase tracking-[0.1em] font-medium text-white rounded-[8px] transition cursor-pointer flex items-center gap-2"
+                style={{ fontFamily: "var(--font-heading)" }}
+              >
+                {editSaving ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
+                Save Changes
               </button>
             </div>
           </div>

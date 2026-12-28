@@ -552,7 +552,7 @@ export default function CustomerDetailsModal({
               </div>
 
               <button
-                onClick={onClose}
+                onClick={() => { onSuccess ? onSuccess() : onClose(); }}
                 className="w-full h-[52px] text-[11px] tracking-[0.1em] uppercase bg-[#B80013] text-white font-medium hover:bg-[#a30011] transition-colors"
                 style={{ fontFamily: "var(--font-heading)" }}
               >

@@ -11,20 +11,30 @@ import {
   FileText,
   Mail,
   CalendarCheck,
+  CalendarPlus,
   RefreshCw,
   LogOut,
   ChevronLeft,
   ChevronRight,
   Menu,
+  PlusCircle,
 } from "lucide-react";
 
+type ShellRole = "manager" | "admin" | "customer";
+
 interface DashboardShellProps {
-  role: "manager" | "admin" | "customer";
+  /**
+   * Role controls which nav items render. If omitted, the shell derives it from
+   * the current pathname: `/admin/*` → admin, `/customer/*` → customer,
+   * anything else → manager.
+   */
+  role?: ShellRole;
   userEmail: string;
   pageTitle: string;
   sidebarTop?: ReactNode;
   topBarActions?: ReactNode;
   sidebarActions?: ReactNode;
+  defaultCollapsed?: boolean;
   onLogout: () => void;
   onRefresh: () => void;
   onStaff?: () => void;
@@ -33,13 +43,21 @@ interface DashboardShellProps {
   children: ReactNode;
 }
 
+function roleFromPath(path: string | null): ShellRole {
+  if (!path) return "manager";
+  if (path.startsWith("/admin"))    return "admin";
+  if (path.startsWith("/customer")) return "customer";
+  return "manager";
+}
+
 export default function DashboardShell({
-  role,
+  role: roleProp,
   userEmail,
   pageTitle,
   sidebarTop,
   topBarActions,
   sidebarActions,
+  defaultCollapsed = true,
   onLogout,
   onRefresh,
   onStaff,
@@ -47,10 +65,11 @@ export default function DashboardShell({
   onReports,
   children,
 }: DashboardShellProps) {
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(defaultCollapsed);
   const [mobileOpen, setMobileOpen] = useState(false);
   const pathname = usePathname();
   const router = useRouter();
+  const role: ShellRole = roleProp ?? roleFromPath(pathname);
 
   const truncatedEmail =
     userEmail.length > 22 ? userEmail.slice(0, 22) + "…" : userEmail;
@@ -82,6 +101,18 @@ export default function DashboardShell({
     },
     ...(role === "manager"
       ? [
+          {
+            label: "New Order",
+            Icon: PlusCircle,
+            active: pathname === "/dashboard/orders/new",
+            action: () => go("/dashboard/orders/new"),
+          },
+          {
+            label: "Book Collection",
+            Icon: CalendarPlus,
+            active: pathname === "/dashboard/collections/new",
+            action: () => go("/dashboard/collections/new"),
+          },
           {
             label: "Collections",
             Icon: CalendarCheck,
@@ -117,6 +148,12 @@ export default function DashboardShell({
             action: () => go("/admin/campaigns"),
           },
           {
+            label: "Book Collection",
+            Icon: CalendarPlus,
+            active: pathname === "/admin/collections/new",
+            action: () => go("/admin/collections/new"),
+          },
+          {
             label: "Collections",
             Icon: CalendarCheck,
             active: pathname === "/admin/collections",
@@ -139,7 +176,7 @@ export default function DashboardShell({
 
       {/* ── SIDEBAR ── */}
       <aside
-        className={`fixed left-0 top-0 h-screen bg-[#111111] border-r border-white/[0.07] flex flex-col z-40 overflow-hidden transition-all duration-300 ease-in-out w-60 ${collapsed ? "md:w-[60px]" : "md:w-60"} ${mobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"}`}
+        className={`fixed left-0 top-0 h-screen bg-[#111111] border-r border-white/[0.07] flex flex-col z-40 transition-all duration-300 ease-in-out w-60 ${collapsed ? "md:w-[60px]" : "md:w-60"} ${mobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"}`}
       >
         {/* Header: logo + toggle */}
         <div className="h-14 border-b border-white/[0.07] flex items-center justify-between shrink-0 px-3">
@@ -201,7 +238,7 @@ export default function DashboardShell({
         )}
 
         {/* Nav */}
-        <nav className="py-3 overflow-x-hidden shrink-0">
+        <nav className="py-3 shrink-0">
           <div
             className={`overflow-hidden transition-all duration-150 ease-in-out ${collapsed ? "md:max-h-0 md:opacity-0 max-h-8 opacity-100 px-4 mb-2" : "max-h-8 opacity-100 px-4 mb-2"}`}
           >
@@ -215,24 +252,29 @@ export default function DashboardShell({
 
           <div className="space-y-0.5 px-2">
             {navItems.map(({ label, Icon, active, action }) => (
-              <button
-                key={label}
-                onClick={action}
-                title={collapsed ? label : undefined}
-                className={`w-full flex items-center py-2.5 rounded-[6px] text-[13px] transition-all whitespace-nowrap cursor-pointer gap-3 px-3
-                  ${collapsed ? "md:justify-center md:px-0" : ""}
-                  ${active
-                    ? "bg-[#B80013]/10 text-[#B80013]"
-                    : "text-white/50 hover:text-white hover:bg-white/[0.05]"
-                  }`}
-              >
-                <Icon size={15} className="shrink-0" />
-                <span
-                  className={`overflow-hidden transition-all duration-150 ease-in-out ${collapsed ? "md:w-0 md:opacity-0 opacity-100" : "opacity-100"}`}
+              <div key={label} className="relative group">
+                <button
+                  onClick={action}
+                  className={`w-full flex items-center py-2.5 rounded-[6px] text-[13px] transition-colors whitespace-nowrap cursor-pointer gap-3 px-3
+                    ${collapsed ? "md:justify-center md:gap-0 md:px-0" : ""}
+                    ${active
+                      ? "bg-[#B80013]/10 text-[#B80013]"
+                      : "text-white/50 hover:text-white hover:bg-white/[0.05]"
+                    }`}
                 >
-                  {label}
-                </span>
-              </button>
+                  <Icon size={15} className="shrink-0" />
+                  <span
+                    className={`overflow-hidden transition-all duration-150 ease-in-out ${collapsed ? "md:w-0 md:opacity-0 opacity-100" : "opacity-100"}`}
+                  >
+                    {label}
+                  </span>
+                </button>
+                {collapsed && (
+                  <span className="hidden md:block pointer-events-none absolute left-[calc(100%+14px)] top-1/2 -translate-y-1/2 px-2.5 py-1.5 rounded-[6px] bg-[#1a1a1a] border border-white/[0.08] text-white text-[11px] font-medium tracking-wide opacity-0 group-hover:opacity-100 transition-opacity duration-150 whitespace-nowrap shadow-xl shadow-black/60 z-[100]">
+                    {label}
+                  </span>
+                )}
+              </div>
             ))}
           </div>
         </nav>
@@ -262,26 +304,38 @@ export default function DashboardShell({
 
         {/* Bottom */}
         <div className="px-2 pb-4 border-t border-white/[0.07] pt-3 space-y-0.5 shrink-0">
-          <button
-            onClick={onRefresh}
-            title={collapsed ? "Refresh" : undefined}
-            className={`w-full flex items-center py-2.5 rounded-[6px] text-[13px] text-white/40 hover:text-white hover:bg-white/[0.05] transition cursor-pointer whitespace-nowrap gap-3 px-3 ${collapsed ? "md:justify-center md:px-0" : ""}`}
-          >
-            <RefreshCw size={15} className="shrink-0" />
-            <span className={`overflow-hidden transition-all duration-150 ease-in-out ${collapsed ? "md:w-0 md:opacity-0 opacity-100" : "opacity-100"}`}>
-              Refresh
-            </span>
-          </button>
-          <button
-            onClick={onLogout}
-            title={collapsed ? "Logout" : undefined}
-            className={`w-full flex items-center py-2.5 rounded-[6px] text-[13px] text-[#B80013] hover:text-[#ff3344] hover:bg-[#B80013]/[0.08] transition cursor-pointer whitespace-nowrap gap-3 px-3 ${collapsed ? "md:justify-center md:px-0" : ""}`}
-          >
-            <LogOut size={15} className="shrink-0" />
-            <span className={`overflow-hidden transition-all duration-150 ease-in-out ${collapsed ? "md:w-0 md:opacity-0 opacity-100" : "opacity-100"}`}>
-              Logout
-            </span>
-          </button>
+          <div className="relative group">
+            <button
+              onClick={onRefresh}
+              className={`w-full flex items-center py-2.5 rounded-[6px] text-[13px] text-white/40 hover:text-white hover:bg-white/[0.05] transition-colors cursor-pointer whitespace-nowrap gap-3 px-3 ${collapsed ? "md:justify-center md:gap-0 md:px-0" : ""}`}
+            >
+              <RefreshCw size={15} className="shrink-0" />
+              <span className={`overflow-hidden transition-all duration-150 ease-in-out ${collapsed ? "md:w-0 md:opacity-0 opacity-100" : "opacity-100"}`}>
+                Refresh
+              </span>
+            </button>
+            {collapsed && (
+              <span className="hidden md:block pointer-events-none absolute left-[calc(100%+14px)] top-1/2 -translate-y-1/2 px-2.5 py-1.5 rounded-[6px] bg-[#1a1a1a] border border-white/[0.08] text-white text-[11px] font-medium tracking-wide opacity-0 group-hover:opacity-100 transition-opacity duration-150 whitespace-nowrap shadow-xl shadow-black/60 z-[100]">
+                Refresh
+              </span>
+            )}
+          </div>
+          <div className="relative group">
+            <button
+              onClick={onLogout}
+              className={`w-full flex items-center py-2.5 rounded-[6px] text-[13px] text-[#B80013] hover:text-[#ff3344] hover:bg-[#B80013]/[0.08] transition-colors cursor-pointer whitespace-nowrap gap-3 px-3 ${collapsed ? "md:justify-center md:gap-0 md:px-0" : ""}`}
+            >
+              <LogOut size={15} className="shrink-0" />
+              <span className={`overflow-hidden transition-all duration-150 ease-in-out ${collapsed ? "md:w-0 md:opacity-0 opacity-100" : "opacity-100"}`}>
+                Logout
+              </span>
+            </button>
+            {collapsed && (
+              <span className="hidden md:block pointer-events-none absolute left-[calc(100%+14px)] top-1/2 -translate-y-1/2 px-2.5 py-1.5 rounded-[6px] bg-[#1a1a1a] border border-white/[0.08] text-white text-[11px] font-medium tracking-wide opacity-0 group-hover:opacity-100 transition-opacity duration-150 whitespace-nowrap shadow-xl shadow-black/60 z-[100]">
+                Logout
+              </span>
+            )}
+          </div>
         </div>
       </aside>
 

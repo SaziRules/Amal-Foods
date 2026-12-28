@@ -1,11 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 import {
   FileDown,
   FileSpreadsheet,
   Plus,
+  PlusCircle,
+  CalendarPlus,
   X,
 } from "lucide-react";
 import {
@@ -23,42 +26,16 @@ import * as XLSX from "xlsx";
 
 import OrderPrepDisplay from "@/components/OrderPrepDisplay";
 import useOrderPrepExport from "@/components/OrderPrepExport";
-import CreateOrderModal from "@/components/CreateOrderModal";
-import CustomerDetailsModal from "@/components/CustomerDetailsModal.tsx";
 import CollectionSchedules from "@/components/CollectionSchedules";
 import DashboardShell from "@/components/dashboard/DashboardShell";
 
-function FeatureToast({
-  message,
-  onClose,
-}: {
-  message: string;
-  onClose: () => void;
-}) {
-  return (
-    <div className="fixed bottom-6 left-4 md:left-[calc(240px+24px)] right-4 md:right-auto bg-[#111111] border border-white/[0.07] text-white px-5 py-3 rounded-[8px] z-50 animate-slideIn">
-      <div className="flex items-center gap-3">
-        <p className="text-[13px] text-white/80">{message}</p>
-        <button
-          onClick={onClose}
-          className="text-white/30 hover:text-white transition ml-2 shrink-0"
-        >
-          <X size={15} />
-        </button>
-      </div>
-    </div>
-  );
-}
-
 export default function ManagerDashboard() {
+  const router = useRouter();
   const [user, setUser] = useState<any>(null);
   const [orders, setOrders] = useState<any[]>([]);
   const [branch, setBranch] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [showFeatureToast, setShowFeatureToast] = useState(true);
-  const [showCreateOrder, setShowCreateOrder] = useState(false);
-  const [showCustomerDetails, setShowCustomerDetails] = useState(false);
-  const [selectedItems, setSelectedItems] = useState<any[]>([]);
+  const [fabOpen, setFabOpen] = useState(false);
 
   const parseItems = (raw: any) => {
     try {
@@ -88,6 +65,14 @@ export default function ManagerDashboard() {
         .single();
 
       if (!manager?.branch) {
+        // If signed in as an admin (profiles.role = "owner"), bounce silently.
+        const { data: profile } = await supabase
+          .from("profiles")
+          .select("role")
+          .eq("id", data.user.id)
+          .maybeSingle();
+        if (profile?.role === "owner") { window.location.href = "/admin/dashboard"; return; }
+
         alert("Unable to determine branch for this manager.");
         setLoading(false);
         return;
@@ -463,50 +448,48 @@ export default function ManagerDashboard() {
       {/* ── Collection Schedules ── */}
       <CollectionSchedules />
 
-      {showCreateOrder && (
-        <CreateOrderModal
-          branch={branch}
-          onClose={() => setShowCreateOrder(false)}
-          onComplete={(items) => {
-            setSelectedItems(items);
-            setShowCreateOrder(false);
-            setShowCustomerDetails(true);
-          }}
+      {/* ── FAB with menu ── */}
+      {fabOpen && (
+        <div
+          className="fixed inset-0 z-40"
+          onClick={() => setFabOpen(false)}
         />
       )}
+      <div className="fixed bottom-5 right-5 md:bottom-7 md:right-7 z-50 flex flex-col items-end gap-3">
+        <div
+          className={`flex flex-col items-end gap-2 transition-all duration-200 ease-out ${fabOpen ? "opacity-100 translate-y-0 pointer-events-auto" : "opacity-0 translate-y-2 pointer-events-none"}`}
+        >
+          <button
+            onClick={() => { setFabOpen(false); router.push("/dashboard/collections/new"); }}
+            className="flex items-center gap-2.5 h-10 pl-4 pr-3 bg-[#111111] border border-white/[0.08] text-white text-[12px] uppercase tracking-[0.12em] rounded-full hover:border-white/20 hover:bg-[#161616] transition-colors cursor-pointer shadow-lg shadow-black/40"
+            style={{ fontFamily: "var(--font-heading)" }}
+          >
+            Book Collection
+            <span className="w-7 h-7 rounded-full bg-[#B80013] flex items-center justify-center">
+              <CalendarPlus size={13} />
+            </span>
+          </button>
+          <button
+            onClick={() => { setFabOpen(false); router.push("/dashboard/orders/new"); }}
+            className="flex items-center gap-2.5 h-10 pl-4 pr-3 bg-[#111111] border border-white/[0.08] text-white text-[12px] uppercase tracking-[0.12em] rounded-full hover:border-white/20 hover:bg-[#161616] transition-colors cursor-pointer shadow-lg shadow-black/40"
+            style={{ fontFamily: "var(--font-heading)" }}
+          >
+            New Order
+            <span className="w-7 h-7 rounded-full bg-[#B80013] flex items-center justify-center">
+              <PlusCircle size={13} />
+            </span>
+          </button>
+        </div>
 
-      {showCustomerDetails && (
-        <CustomerDetailsModal
-          items={selectedItems}
-          branch={branch || ""}
-          onClose={() => {
-            setShowCustomerDetails(false);
-            setSelectedItems([]);
-          }}
-          onSuccess={() => {
-            setShowCustomerDetails(false);
-            setSelectedItems([]);
-            window.location.reload();
-          }}
-        />
-      )}
+        <button
+          onClick={() => setFabOpen((v) => !v)}
+          className="w-14 h-14 md:w-12 md:h-12 bg-[#B80013] rounded-[12px] md:rounded-[8px] flex items-center justify-center hover:bg-[#960010] active:scale-95 transition cursor-pointer shadow-lg shadow-black/40"
+          title={fabOpen ? "Close menu" : "Create"}
+        >
+          <Plus size={22} className={`transition-transform duration-200 ${fabOpen ? "rotate-45" : "rotate-0"}`} />
+        </button>
+      </div>
 
-      {/* ── FAB ── */}
-      <button
-        onClick={() => setShowCreateOrder(true)}
-        className="fixed bottom-6 right-6 md:bottom-8 md:right-8 z-50 w-14 h-14 md:w-12 md:h-12 bg-[#B80013] rounded-[12px] md:rounded-[8px] flex items-center justify-center hover:bg-[#960010] active:scale-95 transition cursor-pointer shadow-lg shadow-black/40"
-        title="Create Order"
-      >
-        <Plus size={22} />
-      </button>
-
-      {/* ── Toast ── */}
-      {showFeatureToast && (
-        <FeatureToast
-          message="You can now create orders directly from the dashboard."
-          onClose={() => setShowFeatureToast(false)}
-        />
-      )}
     </DashboardShell>
   );
 }

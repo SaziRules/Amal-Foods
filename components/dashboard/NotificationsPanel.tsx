@@ -39,9 +39,78 @@ type HistoryRow = {
   created_at: string;
 };
 
+type AvailabilityData = {
+  limits: Record<string, number>;
+  counts: Record<string, Record<string, number>>;
+};
+
+function getDurbanValidDates(): string[] {
+  const dates: string[] = [];
+  for (let day = 11; day <= 30; day++) {
+    const d = new Date(2027, 0, day);
+    if (d.getDay() === 0) continue;
+    dates.push(`2027-01-${String(day).padStart(2, "0")}`);
+  }
+  return dates;
+}
+const DURBAN_VALID = getDurbanValidDates();
+const PMB_VALID = ["2027-01-16", "2027-01-23"];
+
+function CircleStat({
+  value, label, sublabel, percent, color,
+}: {
+  value: number;
+  label: string;
+  sublabel: string;
+  percent: number;
+  color: string;
+}) {
+  const r = 32;
+  const C = 2 * Math.PI * r;
+  const [animated, setAnimated] = useState(0);
+  useEffect(() => {
+    const t = setTimeout(() => setAnimated(Math.max(0, Math.min(100, percent))), 80);
+    return () => clearTimeout(t);
+  }, [percent]);
+  const offset = C * (1 - animated / 100);
+  return (
+    <div className="flex flex-col items-center text-center">
+      <div className="relative" style={{ width: 76, height: 76 }}>
+        <svg width="76" height="76" viewBox="0 0 76 76">
+          <circle cx="38" cy="38" r={r} fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="2.5" />
+          <circle
+            cx="38" cy="38" r={r}
+            fill="none"
+            stroke={color}
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeDasharray={C}
+            strokeDashoffset={offset}
+            transform="rotate(-90 38 38)"
+            style={{ transition: "stroke-dashoffset 1.1s cubic-bezier(0.4, 0, 0.2, 1)", filter: `drop-shadow(0 0 4px ${color}66)` }}
+          />
+        </svg>
+        <div className="absolute inset-0 flex items-center justify-center">
+          <span
+            className="text-[20px] font-bold tabular-nums leading-none"
+            style={{ fontFamily: "var(--font-heading)", color }}
+          >
+            {value.toLocaleString()}
+          </span>
+        </div>
+      </div>
+      <p className="text-[9px] uppercase tracking-[0.18em] text-white/55 mt-2.5" style={{ fontFamily: "var(--font-heading)" }}>
+        {label}
+      </p>
+      <p className="text-[9px] text-white/25 mt-0.5">{sublabel}</p>
+    </div>
+  );
+}
+
 export default function NotificationsPanel() {
   const [status, setStatus] = useState<StatusData | null>(null);
   const [history, setHistory] = useState<HistoryRow[]>([]);
+  const [availability, setAvailability] = useState<AvailabilityData | null>(null);
   const [loading, setLoading] = useState(true);
   const [sendingReminders, setSendingReminders] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -92,12 +161,14 @@ export default function NotificationsPanel() {
 
   async function loadAll() {
     setLoading(true);
-    const [statusRes, historyRes] = await Promise.all([
+    const [statusRes, historyRes, availRes] = await Promise.all([
       fetch("/api/admin/notifications/status").then((r) => r.json()),
       fetch("/api/admin/notifications/history").then((r) => r.json()),
+      fetch("/api/collection-availability").then((r) => r.ok ? r.json() : null).catch(() => null),
     ]);
     setStatus(statusRes);
     setHistory(Array.isArray(historyRes) ? historyRes : []);
+    if (availRes?.limits) setAvailability(availRes);
     setLoading(false);
   }
 
@@ -178,7 +249,7 @@ export default function NotificationsPanel() {
     : READY_SUBJECT;
 
   return (
-    <div className="mt-8">
+    <div className="mb-8">
       {/* Header */}
       <div className="flex items-center justify-between mb-5">
         <p
@@ -232,8 +303,10 @@ export default function NotificationsPanel() {
         <div className="py-6 text-center text-white/25 text-xs uppercase tracking-widest">Loading…</div>
       ) : (
         <>
+          {/* Row: capacity gauge + history side by side */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mb-3 items-stretch">
           {/* Capacity gauge */}
-          <div className="bg-[#111111] border border-white/[0.07] rounded-[8px] px-4 py-4 mb-3">
+          <div className="bg-[#111111] border border-white/[0.07] rounded-[8px] px-4 py-4">
             <div className="flex items-end justify-between mb-2.5">
               <div>
                 <p className="text-[10px] uppercase tracking-[0.12em] text-white/35 mb-1" style={{ fontFamily: "var(--font-heading)" }}>
@@ -263,6 +336,135 @@ export default function NotificationsPanel() {
                 <span className="text-white/35"> · {status!.eligible_count} customer{status!.eligible_count !== 1 ? "s" : ""} eligible for reminder</span>
               )}
             </p>
+          </div>
+
+          {/* Insights — scheduled / needs scheduling / slots available */}
+          {(() => {
+            const scheduled = availability
+              ? Object.values(availability.counts).reduce(
+                  (sum, loc) => sum + Object.values(loc).reduce((s, n) => s + n, 0),
+                  0
+                )
+              : 0;
+            const durbanLimit = availability?.limits.durban ?? 0;
+            const pmbLimit    = availability?.limits.pmb ?? 0;
+            const durbanBooked = DURBAN_VALID.reduce((s, d) => s + (availability?.counts.durban?.[d] ?? 0), 0);
+            const pmbBooked    = PMB_VALID.reduce((s, d) => s + (availability?.counts.pmb?.[d] ?? 0), 0);
+            const durbanCapacity = durbanLimit * DURBAN_VALID.length;
+            const pmbCapacity    = pmbLimit * PMB_VALID.length;
+            const totalCapacity  = durbanCapacity + pmbCapacity;
+            const slotsOpen      = Math.max(0, totalCapacity - durbanBooked - pmbBooked);
+            const needScheduling = status?.eligible_count ?? 0;
+            const capacityPct = totalCapacity > 0 ? Math.min(100, Math.round(((totalCapacity - slotsOpen) / totalCapacity) * 100)) : 0;
+
+            const totalOrders = scheduled + needScheduling;
+            const scheduledPct = totalCapacity > 0 ? (scheduled / totalCapacity) * 100 : 0;
+            const pendingPct   = totalOrders   > 0 ? (needScheduling / totalOrders) * 100 : 0;
+            const openPct      = totalCapacity > 0 ? (slotsOpen / totalCapacity) * 100 : 0;
+            const openColor    = slotsOpen === 0 ? "#ef4444" : slotsOpen < 50 ? "#f59e0b" : "#4ade80";
+
+            return (
+              <div className="bg-[#111111] border border-white/[0.07] rounded-[8px] px-4 py-4 flex flex-col">
+                <p className="text-[10px] uppercase tracking-[0.12em] text-white/35 mb-4" style={{ fontFamily: "var(--font-heading)" }}>
+                  Collection Pulse
+                </p>
+                <div className="flex-1 grid grid-cols-3 gap-2 items-start">
+                  <CircleStat
+                    value={scheduled}
+                    label="Scheduled"
+                    sublabel="booked"
+                    percent={scheduledPct}
+                    color="#4ade80"
+                  />
+                  <CircleStat
+                    value={needScheduling}
+                    label="Pending"
+                    sublabel="need slot"
+                    percent={pendingPct}
+                    color={needScheduling > 0 ? "#f59e0b" : "#4ade80"}
+                  />
+                  <CircleStat
+                    value={slotsOpen}
+                    label="Open"
+                    sublabel="slots left"
+                    percent={openPct}
+                    color={openColor}
+                  />
+                </div>
+                <div className="mt-4">
+                  <div className="h-[4px] bg-white/[0.07] rounded-full overflow-hidden mb-2">
+                    <div
+                      className="h-full rounded-full transition-all duration-700 ease-out"
+                      style={{ width: `${capacityPct}%`, background: capacityPct >= 90 ? "#ef4444" : capacityPct >= 70 ? "#f59e0b" : "#4ade80" }}
+                    />
+                  </div>
+                  <p className="text-[10px] text-white/30 leading-relaxed text-center">
+                    {capacityPct}% of {totalCapacity.toLocaleString()} customer-visible slots taken.
+                  </p>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* History (moved into the top row) */}
+          {history.length > 0 && (
+            <div className="border border-white/[0.07] rounded-[8px] overflow-hidden flex flex-col">
+              <div className="bg-[#111111] border-b border-white/[0.07] px-4 py-2.5 shrink-0">
+                <p className="text-[9px] uppercase tracking-[0.18em] text-white/25" style={{ fontFamily: "var(--font-heading)" }}>
+                  History
+                </p>
+              </div>
+              <div className="flex-1 overflow-y-auto max-h-[260px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                <table className="w-full border-collapse">
+                  <tbody>
+                    {history.slice(0, 10).map((row) => (
+                      <tr key={row.id} className="border-b border-white/[0.04] last:border-0 hover:bg-white/[0.01]">
+                        <td className="pl-4 pr-2 py-2.5">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border ${
+                              row.type === "reminder"
+                                ? "bg-teal-500/[0.08] border-teal-500/20 text-teal-400/80"
+                                : row.type === "date_correction"
+                                ? "bg-[#B80013]/[0.1] border-[#B80013]/30 text-[#B80013]"
+                                : "bg-blue-500/[0.08] border-blue-500/20 text-blue-400/80"
+                            }`}
+                          >
+                            {row.type === "reminder"
+                              ? <Bell size={9} />
+                              : row.type === "date_correction"
+                              ? <AlertTriangle size={9} />
+                              : <Send size={9} />}
+                            {row.type === "reminder"
+                              ? "Reminder"
+                              : row.type === "date_correction"
+                              ? "Correction"
+                              : "Ready"}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2.5 text-[11px] text-white/35 whitespace-nowrap">{fmtDate(row.created_at)}</td>
+                        <td className="px-3 py-2.5 text-[11px] text-white/50 tabular-nums">{row.sent_count}</td>
+                        <td className="px-3 py-2.5 text-[11px] text-white/25 tabular-nums">
+                          {row.failed_count > 0 && <span className="text-red-400/50">{row.failed_count} failed</span>}
+                        </td>
+                        <td className="pl-4 pr-6 py-2.5 whitespace-nowrap text-right">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] border ${
+                              row.status === "complete"
+                                ? "bg-green-500/[0.08] border-green-500/20 text-green-400/70"
+                                : "bg-yellow-500/[0.08] border-yellow-500/20 text-yellow-400/70"
+                            }`}
+                          >
+                            {row.status === "complete" ? <CheckCircle2 size={9} /> : <Clock size={9} />}
+                            {row.status === "complete" ? "Complete" : "In progress"}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
           </div>
 
           {/* Budget warning banner */}
@@ -387,63 +589,6 @@ export default function NotificationsPanel() {
             </div>
           )}
 
-          {/* History */}
-          {history.length > 0 && (
-            <div className="border border-white/[0.07] rounded-[8px] overflow-hidden">
-              <div className="bg-[#111111] border-b border-white/[0.07] px-4 py-2.5">
-                <p className="text-[9px] uppercase tracking-[0.18em] text-white/25" style={{ fontFamily: "var(--font-heading)" }}>
-                  History
-                </p>
-              </div>
-              <table className="w-full border-collapse">
-                <tbody>
-                  {history.slice(0, 10).map((row) => (
-                    <tr key={row.id} className="border-b border-white/[0.04] last:border-0 hover:bg-white/[0.01]">
-                      <td className="px-4 py-2.5">
-                        <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border ${
-                            row.type === "reminder"
-                              ? "bg-teal-500/[0.08] border-teal-500/20 text-teal-400/80"
-                              : row.type === "date_correction"
-                              ? "bg-[#B80013]/[0.1] border-[#B80013]/30 text-[#B80013]"
-                              : "bg-blue-500/[0.08] border-blue-500/20 text-blue-400/80"
-                          }`}
-                        >
-                          {row.type === "reminder"
-                            ? <Bell size={9} />
-                            : row.type === "date_correction"
-                            ? <AlertTriangle size={9} />
-                            : <Send size={9} />}
-                          {row.type === "reminder"
-                            ? "Reminder"
-                            : row.type === "date_correction"
-                            ? "Correction"
-                            : "Ready"}
-                        </span>
-                      </td>
-                      <td className="px-4 py-2.5 text-[11px] text-white/35 whitespace-nowrap">{fmtDate(row.created_at)}</td>
-                      <td className="px-4 py-2.5 text-[11px] text-white/50 tabular-nums">{row.sent_count} sent</td>
-                      <td className="px-4 py-2.5 text-[11px] text-white/25 tabular-nums">
-                        {row.failed_count > 0 && <span className="text-red-400/50">{row.failed_count} failed</span>}
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] border ${
-                            row.status === "complete"
-                              ? "bg-green-500/[0.08] border-green-500/20 text-green-400/70"
-                              : "bg-yellow-500/[0.08] border-yellow-500/20 text-yellow-400/70"
-                          }`}
-                        >
-                          {row.status === "complete" ? <CheckCircle2 size={9} /> : <Clock size={9} />}
-                          {row.status === "complete" ? "Complete" : "In progress"}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
         </>
       )}
 
